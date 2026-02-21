@@ -1,0 +1,72 @@
+flowchart LR
+    subgraph INPUT["INPUT LAYER — 10 Neurons\n(Context Window · 5 Complex Symbols)"]
+        direction TB
+        Re0("Re t-2")
+        Re1("Re t-1")
+        Re2("Re t  ← center")
+        Re3("Re t+1")
+        Re4("Re t+2")
+        Im0("Im t-2")
+        Im1("Im t-1")
+        Im2("Im t  ← center")
+        Im3("Im t+1")
+        Im4("Im t+2")
+    end
+
+    subgraph SCALE["PRE-PROCESSING\n(Scaling ÷ max_val=5)"]
+        SC("Normalize\n[-1 , +1]")
+    end
+
+    subgraph L1["LAYER 1 — dense_3\n32 Neurons · ReLU\n(Feature Extraction)\nL2 Reg λ=4e-6"]
+        N1_1("●"); N1_2("●"); N1_3("●")
+        N1_d("  ⋮  ")
+        N1_32("●")
+    end
+
+    subgraph L2["LAYER 2 — dense_4\n32 Neurons · ReLU\n(Non-linear Solving)\nL2 Reg λ=4e-6"]
+        N2_1("●"); N2_2("●"); N2_3("●")
+        N2_d("  ⋮  ")
+        N2_32("●")
+    end
+
+    subgraph L3["OUTPUT LAYER — dense_5\n2 Neurons · Linear\n(Equalized Symbol)"]
+        O1("I\nReal")
+        O2("Q\nImag")
+    end
+
+    subgraph CHANNEL["DIVERSE CHANNEL MODEL\n'27-Flavor' Dataset"]
+        direction TB
+        TX("16-QAM\nTransmitter")
+        CD("Chromatic Dispersion\nCD ∈ {0.1, 0.2, 0.3}")
+        NL("Kerr Nonlinearity\nγ ∈ {0.02, 0.03, 0.05}")
+        PN("Phase Noise\nstrength = 0.0002")
+        AWGN("AWGN\nSNR ∈ {20, 25, 30} dB")
+        RX("Received\nSymbols")
+        TX --> CD --> NL --> PN --> AWGN --> RX
+    end
+
+    subgraph HW["HARDWARE FIXED-POINT SIMULATOR (C++)"]
+        direction TB
+        FP("Q1.14 Format · 16-bit Integers\nMAC Unit · 64-bit Accumulator")
+        SAT("Saturation Clamp\n[-32768 , +32767]")
+        RELU_HW("ReLU Gate\n(L1, L2 only)")
+        FP --> RELU_HW --> SAT
+    end
+
+    RX --> INPUT
+    INPUT --> SCALE --> L1 --> L2 --> L3
+
+    L3 --> OUT1("Predicted I")
+    L3 --> OUT2("Predicted Q")
+
+    L1 -.->|"Quantize weights\nto integers"| HW
+    L2 -.->|"Quantize weights\nto integers"| HW
+    L3 -.->|"Quantize weights\nto integers"| HW
+
+    style CHANNEL fill:#1a1a2e,color:#eee,stroke:#444
+    style INPUT   fill:#0f3460,color:#eee,stroke:#444
+    style SCALE   fill:#16213e,color:#eee,stroke:#444
+    style L1      fill:#533483,color:#eee,stroke:#444
+    style L2      fill:#533483,color:#eee,stroke:#444
+    style L3      fill:#0f3460,color:#eee,stroke:#444
+    style HW      fill:#1a1a1a,color:#ccc,stroke:#888,stroke-dasharray:5

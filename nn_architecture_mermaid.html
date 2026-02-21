@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>16-QAM Neural Equalizer — Architecture</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Exo+2:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #080c14;
+    --panel-channel: #1a1a2e;
+    --panel-input: #0f3460;
+    --panel-pre: #16213e;
+    --panel-hidden: #533483;
+    --panel-output: #0f3460;
+    --panel-hw: #1a1a1a;
+    --accent: #e94560;
+    --cyan: #00d4ff;
+    --gold: #f5a623;
+    --green: #39ff14;
+    --text: #e8eaf0;
+    --dim: #8892a4;
+    --border: rgba(255,255,255,0.12);
+    --glow: 0 0 20px rgba(0,212,255,0.3);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Exo 2', sans-serif;
+    min-height: 100vh;
+    padding: 2rem;
+    background-image: 
+      radial-gradient(ellipse at 20% 20%, rgba(83,52,131,0.15) 0%, transparent 60%),
+      radial-gradient(ellipse at 80% 80%, rgba(15,52,96,0.2) 0%, transparent 60%),
+      linear-gradient(rgba(0,212,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,0.03) 1px, transparent 1px);
+    background-size: auto, auto, 40px 40px, 40px 40px;
+  }
+
+  header {
+    text-align: center;
+    margin-bottom: 2.5rem;
+    position: relative;
+  }
+
+  header h1 {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: clamp(1.2rem, 3vw, 2rem);
+    color: var(--cyan);
+    letter-spacing: 0.15em;
+    text-shadow: 0 0 30px rgba(0,212,255,0.6);
+    animation: flicker 4s ease-in-out infinite;
+  }
+
+  header p {
+    color: var(--dim);
+    font-size: 0.85rem;
+    letter-spacing: 0.08em;
+    margin-top: 0.4rem;
+    font-weight: 300;
+  }
+
+  @keyframes flicker {
+    0%,95%,100% { opacity: 1; }
+    97% { opacity: 0.85; }
+  }
+
+  /* ── Main flow ── */
+  .flow {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    max-width: 1100px;
+    margin: 0 auto;
+  }
+
+  /* Top row: channel + input */
+  .row-top {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.5rem;
+  }
+
+  /* Middle row: pre + L1 + L2 + output */
+  .row-middle {
+    display: grid;
+    grid-template-columns: 1fr 1.4fr 1.4fr 1fr;
+    gap: 1.5rem;
+    align-items: stretch;
+  }
+
+  /* Bottom: hardware */
+  .row-bottom {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  /* ── Panel base ── */
+  .panel {
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    padding: 1.2rem 1.4rem;
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.25s ease, box-shadow 0.25s ease;
+  }
+  .panel:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 32px rgba(0,0,0,0.5), var(--glow);
+  }
+  .panel::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: inherit;
+    opacity: 0.06;
+    border-radius: inherit;
+  }
+
+  .panel-channel { background: var(--panel-channel); }
+  .panel-input   { background: var(--panel-input); }
+  .panel-pre     { background: var(--panel-pre); }
+  .panel-hidden  { background: var(--panel-hidden); }
+  .panel-output  { background: var(--panel-output); }
+  .panel-hw      { background: var(--panel-hw); border: 1px dashed #555; }
+
+  /* ── Panel header ── */
+  .panel-header {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+    padding-bottom: 0.6rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .panel-header .icon { font-size: 1.1rem; }
+  .panel-header h2 {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.75rem;
+    letter-spacing: 0.1em;
+    color: var(--cyan);
+    line-height: 1.3;
+  }
+  .badge {
+    margin-left: auto;
+    background: rgba(0,212,255,0.12);
+    color: var(--cyan);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.65rem;
+    padding: 2px 8px;
+    border-radius: 20px;
+    border: 1px solid rgba(0,212,255,0.3);
+    white-space: nowrap;
+  }
+
+  /* ── Channel pipeline ── */
+  .channel-pipeline {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  .ch-step {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    background: rgba(255,255,255,0.04);
+    border-radius: 8px;
+    padding: 0.55rem 0.8rem;
+    border-left: 3px solid transparent;
+    transition: border-color 0.2s, background 0.2s;
+  }
+  .ch-step:hover { background: rgba(255,255,255,0.08); }
+  .ch-step.tx   { border-color: var(--gold); }
+  .ch-step.cd   { border-color: #7b61ff; }
+  .ch-step.nl   { border-color: var(--accent); }
+  .ch-step.pn   { border-color: var(--green); }
+  .ch-step.awgn { border-color: var(--cyan); }
+  .ch-step.rx   { border-color: var(--gold); }
+  .ch-dot {
+    width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+  }
+  .tx .ch-dot   { background: var(--gold); box-shadow: 0 0 8px var(--gold); }
+  .cd .ch-dot   { background: #7b61ff; box-shadow: 0 0 8px #7b61ff; }
+  .nl .ch-dot   { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+  .pn .ch-dot   { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .awgn .ch-dot { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+  .rx .ch-dot   { background: var(--gold); box-shadow: 0 0 8px var(--gold); }
+  .ch-step-name { font-weight: 600; font-size: 0.82rem; color: var(--text); }
+  .ch-step-val  { font-family: 'Share Tech Mono', monospace; font-size: 0.7rem; color: var(--dim); margin-left: auto; }
+  .ch-arrow { text-align: center; color: var(--dim); font-size: 0.7rem; line-height: 1; }
+
+  /* ── Input neurons ── */
+  .neuron-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+  }
+  .neuron-col h3 {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.65rem;
+    color: var(--dim);
+    letter-spacing: 0.1em;
+    margin-bottom: 0.4rem;
+    text-align: center;
+  }
+  .neuron {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.3rem 0.5rem;
+    border-radius: 6px;
+    background: rgba(255,255,255,0.04);
+    margin-bottom: 0.3rem;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.72rem;
+    color: var(--text);
+    border-left: 2px solid rgba(0,212,255,0.3);
+    transition: background 0.2s;
+  }
+  .neuron:hover { background: rgba(0,212,255,0.1); }
+  .neuron.center {
+    background: rgba(0,212,255,0.12);
+    border-left-color: var(--cyan);
+    color: var(--cyan);
+    font-weight: 700;
+  }
+  .n-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--cyan); flex-shrink: 0; }
+  .neuron.center .n-dot { box-shadow: 0 0 6px var(--cyan); }
+
+  /* ── Scaling block ── */
+  .scale-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    gap: 0.8rem;
+    text-align: center;
+  }
+  .scale-icon {
+    width: 56px; height: 56px;
+    border-radius: 50%;
+    background: rgba(0,212,255,0.1);
+    border: 2px solid rgba(0,212,255,0.4);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.4rem;
+    box-shadow: 0 0 20px rgba(0,212,255,0.2);
+    animation: pulse 2s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%,100% { box-shadow: 0 0 20px rgba(0,212,255,0.2); }
+    50% { box-shadow: 0 0 35px rgba(0,212,255,0.5); }
+  }
+  .scale-formula {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 1rem;
+    color: var(--cyan);
+    text-shadow: 0 0 10px rgba(0,212,255,0.5);
+  }
+  .scale-label { font-size: 0.72rem; color: var(--dim); line-height: 1.5; }
+
+  /* ── Dense layers ── */
+  .layer-body { display: flex; flex-direction: column; gap: 0.5rem; }
+  .neuron-row {
+    display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin: 0.3rem 0;
+  }
+  .n-circle {
+    width: 18px; height: 18px; border-radius: 50%;
+    background: rgba(255,255,255,0.15);
+    border: 1px solid rgba(255,255,255,0.25);
+    transition: background 0.2s, transform 0.2s;
+    cursor: default;
+    animation: fadeIn 0.5s ease both;
+  }
+  .n-circle:hover { background: rgba(255,255,255,0.4); transform: scale(1.3); }
+
+  @keyframes fadeIn { from { opacity:0; transform: scale(0.5); } to { opacity:1; transform: scale(1); } }
+
+  .layer-info {
+    display: flex; flex-direction: column; gap: 0.4rem; margin-top: 0.5rem;
+  }
+  .info-row {
+    display: flex; align-items: center; justify-content: space-between;
+    background: rgba(0,0,0,0.2); border-radius: 6px; padding: 0.35rem 0.6rem;
+    font-size: 0.72rem;
+  }
+  .info-label { color: var(--dim); font-weight: 300; }
+  .info-val   { font-family: 'Share Tech Mono', monospace; color: var(--text); }
+  .tag-relu { color: #ff6b6b; }
+  .tag-linear { color: var(--green); }
+  .tag-l2 { color: var(--gold); }
+
+  /* ── Output panel ── */
+  .output-neurons {
+    display: flex; flex-direction: column; gap: 0.8rem; margin-top: 0.5rem;
+  }
+  .out-neuron {
+    display: flex; align-items: center; gap: 0.8rem;
+    background: rgba(0,212,255,0.08);
+    border: 1px solid rgba(0,212,255,0.25);
+    border-radius: 8px; padding: 0.7rem 1rem;
+    transition: background 0.2s;
+  }
+  .out-neuron:hover { background: rgba(0,212,255,0.15); }
+  .out-circle {
+    width: 34px; height: 34px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Share Tech Mono', monospace; font-size: 0.7rem; font-weight: bold;
+    flex-shrink: 0;
+  }
+  .out-I { background: rgba(249,165,35,0.2); border: 2px solid var(--gold); color: var(--gold); }
+  .out-Q { background: rgba(233,69,96,0.2);  border: 2px solid var(--accent); color: var(--accent); }
+  .out-info { display: flex; flex-direction: column; }
+  .out-name { font-weight: 600; font-size: 0.85rem; }
+  .out-sub  { font-size: 0.68rem; color: var(--dim); font-family: 'Share Tech Mono', monospace; }
+
+  /* ── HW panel ── */
+  .hw-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem;
+  }
+  .hw-block {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid #333;
+    border-radius: 8px;
+    padding: 0.9rem;
+    text-align: center;
+    transition: border-color 0.2s, background 0.2s;
+  }
+  .hw-block:hover { border-color: #666; background: rgba(255,255,255,0.06); }
+  .hw-block-icon { font-size: 1.6rem; margin-bottom: 0.4rem; }
+  .hw-block-name {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.72rem; color: #aaa; letter-spacing: 0.05em; margin-bottom: 0.3rem;
+  }
+  .hw-block-detail { font-size: 0.68rem; color: #666; line-height: 1.4; }
+  .hw-block-highlight { color: #ccc; }
+
+  /* ── Arrows between panels ── */
+  .flow-arrows {
+    display: flex; align-items: center; justify-content: center;
+    gap: 0.5rem; padding: 0.3rem 0;
+  }
+  .arrow-line {
+    flex: 1; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+    position: relative;
+  }
+  .arrow-label {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.65rem; color: var(--cyan);
+    white-space: nowrap;
+    text-shadow: 0 0 8px rgba(0,212,255,0.5);
+  }
+
+  /* Connecting row arrows */
+  .connector-row {
+    display: flex; align-items: center; gap: 0;
+    max-width: 1100px; margin: -0.5rem auto;
+  }
+  .conn-seg {
+    flex: 1; text-align: center;
+    font-size: 1.2rem; color: var(--cyan);
+    opacity: 0.7;
+  }
+
+  /* HW dashed connection label */
+  .hw-note {
+    text-align: center; margin-bottom: 0.8rem;
+    font-family: 'Share Tech Mono', monospace; font-size: 0.68rem; color: #555;
+    letter-spacing: 0.08em;
+  }
+  .hw-note span { color: #888; }
+
+  /* ── Responsive ── */
+  @media (max-width: 800px) {
+    .row-top, .row-middle { grid-template-columns: 1fr; }
+    .hw-grid { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>◈ 16-QAM NEURAL CHANNEL EQUALIZER ◈</h1>
+  <p>Deep Learning Architecture &nbsp;·&nbsp; Fixed-Point Hardware Simulation &nbsp;·&nbsp; 27-Flavor Dataset</p>
+</header>
+
+<div class="flow">
+
+  <!-- ROW 1: Channel + Input -->
+  <div class="row-top">
+
+    <!-- Channel -->
+    <div class="panel panel-channel">
+      <div class="panel-header">
+        <span class="icon">📡</span>
+        <h2>DIVERSE CHANNEL MODEL<br>'27-Flavor' Dataset</h2>
+        <span class="badge">SOURCE</span>
+      </div>
+      <div class="channel-pipeline">
+        <div class="ch-step tx">
+          <div class="ch-dot"></div>
+          <span class="ch-step-name">16-QAM Transmitter</span>
+          <span class="ch-step-val">I + jQ</span>
+        </div>
+        <div class="ch-arrow">▼</div>
+        <div class="ch-step cd">
+          <div class="ch-dot"></div>
+          <span class="ch-step-name">Chromatic Dispersion</span>
+          <span class="ch-step-val">CD ∈ {0.1, 0.2, 0.3}</span>
+        </div>
+        <div class="ch-arrow">▼</div>
+        <div class="ch-step nl">
+          <div class="ch-dot"></div>
+          <span class="ch-step-name">Kerr Nonlinearity</span>
+          <span class="ch-step-val">γ ∈ {0.02, 0.03, 0.05}</span>
+        </div>
+        <div class="ch-arrow">▼</div>
+        <div class="ch-step pn">
+          <div class="ch-dot"></div>
+          <span class="ch-step-name">Phase Noise</span>
+          <span class="ch-step-val">strength = 0.0002</span>
+        </div>
+        <div class="ch-arrow">▼</div>
+        <div class="ch-step awgn">
+          <div class="ch-dot"></div>
+          <span class="ch-step-name">AWGN</span>
+          <span class="ch-step-val">SNR ∈ {20, 25, 30} dB</span>
+        </div>
+        <div class="ch-arrow">▼</div>
+        <div class="ch-step rx">
+          <div class="ch-dot"></div>
+          <span class="ch-step-name">Received Symbols</span>
+          <span class="ch-step-val">→ Neural Input</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Input layer -->
+    <div class="panel panel-input">
+      <div class="panel-header">
+        <span class="icon">⬡</span>
+        <h2>INPUT LAYER<br>10 Neurons · Context Window · 5 Complex Symbols</h2>
+        <span class="badge">10 IN</span>
+      </div>
+      <div class="neuron-grid">
+        <div class="neuron-col">
+          <h3>REAL (Re)</h3>
+          <div class="neuron"><div class="n-dot"></div>Re<sub>&nbsp;t-2</sub></div>
+          <div class="neuron"><div class="n-dot"></div>Re<sub>&nbsp;t-1</sub></div>
+          <div class="neuron center"><div class="n-dot"></div>Re<sub>&nbsp;t</sub> &nbsp;← center</div>
+          <div class="neuron"><div class="n-dot"></div>Re<sub>&nbsp;t+1</sub></div>
+          <div class="neuron"><div class="n-dot"></div>Re<sub>&nbsp;t+2</sub></div>
+        </div>
+        <div class="neuron-col">
+          <h3>IMAG (Im)</h3>
+          <div class="neuron"><div class="n-dot"></div>Im<sub>&nbsp;t-2</sub></div>
+          <div class="neuron"><div class="n-dot"></div>Im<sub>&nbsp;t-1</sub></div>
+          <div class="neuron center"><div class="n-dot"></div>Im<sub>&nbsp;t</sub> &nbsp;← center</div>
+          <div class="neuron"><div class="n-dot"></div>Im<sub>&nbsp;t+1</sub></div>
+          <div class="neuron"><div class="n-dot"></div>Im<sub>&nbsp;t+2</sub></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Row 2: Pre + L1 + L2 + Output -->
+  <div class="row-middle">
+
+    <!-- Pre-processing -->
+    <div class="panel panel-pre">
+      <div class="panel-header">
+        <span class="icon">⚖</span>
+        <h2>PRE-PROCESSING<br>Scaling ÷ max_val=5</h2>
+      </div>
+      <div class="scale-box">
+        <div class="scale-icon">÷</div>
+        <div class="scale-formula">x / 5</div>
+        <div class="scale-label">
+          Normalize<br>
+          <strong style="color:var(--cyan)">[ −1 , +1 ]</strong><br>
+          <span style="font-size:0.65rem;">max_val = 5</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Layer 1 -->
+    <div class="panel panel-hidden">
+      <div class="panel-header">
+        <span class="icon">●</span>
+        <h2>LAYER 1 — dense_3<br>Feature Extraction</h2>
+        <span class="badge">32 N</span>
+      </div>
+      <div class="layer-body">
+        <div class="neuron-row" id="l1-neurons"></div>
+        <div class="layer-info">
+          <div class="info-row">
+            <span class="info-label">Neurons</span>
+            <span class="info-val">32</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Activation</span>
+            <span class="info-val tag-relu">ReLU</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Regularization</span>
+            <span class="info-val tag-l2">L2  λ = 4e-6</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Role</span>
+            <span class="info-val">Feature Extraction</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Layer 2 -->
+    <div class="panel panel-hidden">
+      <div class="panel-header">
+        <span class="icon">●</span>
+        <h2>LAYER 2 — dense_4<br>Non-linear Solving</h2>
+        <span class="badge">32 N</span>
+      </div>
+      <div class="layer-body">
+        <div class="neuron-row" id="l2-neurons"></div>
+        <div class="layer-info">
+          <div class="info-row">
+            <span class="info-label">Neurons</span>
+            <span class="info-val">32</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Activation</span>
+            <span class="info-val tag-relu">ReLU</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Regularization</span>
+            <span class="info-val tag-l2">L2  λ = 4e-6</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Role</span>
+            <span class="info-val">Non-linear Solving</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Output -->
+    <div class="panel panel-output">
+      <div class="panel-header">
+        <span class="icon">◎</span>
+        <h2>OUTPUT LAYER — dense_5<br>Equalized Symbol</h2>
+        <span class="badge">2 OUT</span>
+      </div>
+      <div class="layer-info" style="margin-bottom:0.8rem;">
+        <div class="info-row">
+          <span class="info-label">Neurons</span>
+          <span class="info-val">2</span>
+        </div>
+        <div class="info-row">
+          <span class="info-label">Activation</span>
+          <span class="info-val tag-linear">Linear</span>
+        </div>
+      </div>
+      <div class="output-neurons">
+        <div class="out-neuron">
+          <div class="out-circle out-I">I</div>
+          <div class="out-info">
+            <span class="out-name" style="color:var(--gold)">Predicted I</span>
+            <span class="out-sub">Real Component</span>
+          </div>
+        </div>
+        <div class="out-neuron">
+          <div class="out-circle out-Q">Q</div>
+          <div class="out-info">
+            <span class="out-name" style="color:var(--accent)">Predicted Q</span>
+            <span class="out-sub">Imaginary Component</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- HW panel -->
+  <div class="row-bottom">
+    <div class="panel panel-hw">
+      <div class="panel-header">
+        <span class="icon">⚙</span>
+        <h2>HARDWARE FIXED-POINT SIMULATOR (C++)</h2>
+        <span class="badge" style="border-color:#555;color:#888;">QUANTIZATION</span>
+      </div>
+      <div class="hw-note"><span>⤵ Quantize weights to integers from L1 · L2 · L3</span></div>
+      <div class="hw-grid">
+        <div class="hw-block">
+          <div class="hw-block-icon">🔢</div>
+          <div class="hw-block-name">FIXED-POINT FORMAT</div>
+          <div class="hw-block-detail">
+            <span class="hw-block-highlight">Q1.14 Format</span><br>
+            16-bit Integers<br>
+            MAC Unit<br>
+            <span class="hw-block-highlight">64-bit Accumulator</span>
+          </div>
+        </div>
+        <div class="hw-block">
+          <div class="hw-block-icon">🛡</div>
+          <div class="hw-block-name">SATURATION CLAMP</div>
+          <div class="hw-block-detail">
+            Overflow Protection<br>
+            <span class="hw-block-highlight">Min: −32768</span><br>
+            <span class="hw-block-highlight">Max: +32767</span>
+          </div>
+        </div>
+        <div class="hw-block">
+          <div class="hw-block-icon">⚡</div>
+          <div class="hw-block-name">ReLU GATE (HW)</div>
+          <div class="hw-block-detail">
+            Applied after<br>
+            <span class="hw-block-highlight">L1 & L2 only</span><br>
+            Integer comparison
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  // Generate neuron circles for L1 and L2
+  function buildNeurons(containerId, count, delay=0) {
+    const el = document.getElementById(containerId);
+    for (let i = 0; i < count; i++) {
+      const c = document.createElement('div');
+      c.className = 'n-circle';
+      c.style.animationDelay = `${delay + i * 0.03}s`;
+      c.title = `Neuron ${i+1}`;
+      el.appendChild(c);
+    }
+  }
+  buildNeurons('l1-neurons', 32, 0.2);
+  buildNeurons('l2-neurons', 32, 0.5);
+</script>
+</body>
+</html>

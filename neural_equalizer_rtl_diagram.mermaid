@@ -1,0 +1,95 @@
+flowchart TD
+    %% ============================================================
+    %% NEURAL CHANNEL EQUALIZER - RTL BLOCK DIAGRAM
+    %% Fixed-Point: Q1.14 | 16-bit I/O | 64-bit Accumulator
+    %% Architecture: 10 → 32 → 32 → 2  (ReLU / ReLU / Linear)
+    %% ============================================================
+
+    %% --- INPUT INTERFACE ---
+    subgraph INPUT ["INPUT INTERFACE  |  10 × 16-bit"]
+        direction TB
+        WIN["SHIFT REGISTER / WINDOW BUFFER\n5 Complex Received Symbols\n──────────────────────────────\nRe(t-2) Re(t-1) Re(t) Re(t+1) Re(t+2)\nIm(t-2) Im(t-1) Im(t) Im(t+1) Im(t+2)"]
+        SCALE["SCALE UNIT  ÷5  (>> shift + multiply)\nQ-format normalise to Q1.14 range\nmax_val = 5  →  keeps signal in [-1, +1]"]
+        WIN --> SCALE
+    end
+
+    %% --- LAYER 1 ---
+    subgraph L1 ["LAYER 1  —  HIDDEN  |  10 inputs → 32 neurons  |  ReLU"]
+        direction TB
+        L1_ROM_W["ROM_L1_W\n320 weights  (10 × 32)\n16-bit Q1.14\nRow-Major: [In_i × 32 + Neuron_n]"]
+        L1_ROM_B["ROM_L1_B\n32 biases\n16-bit Q1.14"]
+        L1_MAC["MAC ARRAY  ×32  (DSP SLICES)\n────────────────────────────────────────\n• 16b × 16b Multiply  →  32b product\n• 64b Accumulator (no mid-clip)\n• >> 14  (FRAC_BITS shift back to Q1.14)\n• + Bias\n• ReLU:  if acc < 0  →  acc = 0\n• Saturate: clamp to [-32768, 32767]"]
+        L1_ROM_W --> L1_MAC
+        L1_ROM_B --> L1_MAC
+        L1_REG["PIPELINE REGISTER  ×32\n16-bit Q1.14 outputs"]
+        L1_MAC --> L1_REG
+    end
+
+    %% --- LAYER 2 ---
+    subgraph L2 ["LAYER 2  —  HIDDEN  |  32 inputs → 32 neurons  |  ReLU"]
+        direction TB
+        L2_ROM_W["ROM_L2_W\n1024 weights  (32 × 32)\n16-bit Q1.14"]
+        L2_ROM_B["ROM_L2_B\n32 biases\n16-bit Q1.14"]
+        L2_MAC["MAC ARRAY  ×32  (DSP SLICES)\n────────────────────────────────────────\n• 16b × 16b Multiply  →  32b product\n• 64b Accumulator\n• >> 14  (re-scale)\n• + Bias\n• ReLU:  if acc < 0  →  acc = 0\n• Saturate: clamp to [-32768, 32767]"]
+        L2_ROM_W --> L2_MAC
+        L2_ROM_B --> L2_MAC
+        L2_REG["PIPELINE REGISTER  ×32\n16-bit Q1.14 outputs"]
+        L2_MAC --> L2_REG
+    end
+
+    %% --- LAYER 3 ---
+    subgraph L3 ["LAYER 3  —  OUTPUT  |  32 inputs → 2 neurons  |  Linear (no ReLU)"]
+        direction TB
+        L3_ROM_W["ROM_L3_W\n64 weights  (32 × 2)\n16-bit Q1.14"]
+        L3_ROM_B["ROM_L3_B\n2 biases\n16-bit Q1.14"]
+        L3_MAC["MAC ARRAY  ×2  (DSP SLICES)\n────────────────────────────────────────\n• 16b × 16b Multiply  →  32b product\n• 64b Accumulator\n• >> 14  (re-scale)\n• + Bias\n• NO ReLU  (linear activation)\n• Saturate: clamp to [-32768, 32767]"]
+        L3_ROM_W --> L3_MAC
+        L3_ROM_B --> L3_MAC
+        L3_REG["OUTPUT REGISTER  ×2\n16-bit Q1.14"]
+        L3_MAC --> L3_REG
+    end
+
+    %% --- OUTPUT INTERFACE ---
+    subgraph OUTPUT ["OUTPUT INTERFACE  |  2 × 16-bit"]
+        DESCALE["DE-SCALE UNIT  ×5\nRestore to signal amplitude range"]
+        OUT_IQ["OUTPUT STREAM\nI_out  [15:0]  Q1.14\nQ_out  [15:0]  Q1.14\n(1 equalized symbol per clock cycle)"]
+        DESCALE --> OUT_IQ
+    end
+
+    %% --- DATA FLOW ---
+    SCALE --> L1_MAC
+    L1_REG --> L2_MAC
+    L2_REG --> L3_MAC
+    L3_REG --> DESCALE
+
+    %% --- CONTROL PATH ---
+    subgraph CTRL ["CONTROL UNIT"]
+        FSM["SEQUENCER / FSM\n────────────────────────────\n• Window valid strobe\n• Layer-enable signals\n• ROM address counters\n• Accumulator clear\n• Pipeline stage counter\n• Output valid flag"]
+    end
+
+    CTRL -.->|layer_en, addr, clr| L1_MAC
+    CTRL -.->|layer_en, addr, clr| L2_MAC
+    CTRL -.->|layer_en, addr, clr| L3_MAC
+    CTRL -.->|window_valid| WIN
+
+    %% ============================================================
+    %% FIXED-POINT ARITHMETIC NOTES (DSP Slice Operation)
+    %% ============================================================
+    subgraph ARITH_NOTES ["DSP SLICE — Fixed-Point Detail  (Q1.14)"]
+        direction LR
+        N1["1. MULTIPLY\n  16b_signed × 16b_signed\n  → 32b_signed product\n  (no overflow here)"]
+        N2["2. ACCUMULATE\n  sum into 64b register\n  (n_inputs iterations\n   before shift)"]
+        N3["3. RE-SCALE\n  acc >> FRAC_BITS (14)\n  brings result back\n  to Q1.14 range"]
+        N4["4. BIAS ADD\n  acc += bias[n]\n  (already in Q1.14)"]
+        N5["5. ACTIVATION\n  L1,L2: ReLU\n    acc = max(0, acc)\n  L3: bypass"]
+        N6["6. SATURATE\n  16-bit clamp\n  max:  32767\n  min: -32768"]
+        N1 --> N2 --> N3 --> N4 --> N5 --> N6
+    end
+
+    %% ============================================================
+    %% MEMORY MAP SUMMARY
+    %% ============================================================
+    subgraph MEM_MAP ["ROM MEMORY MAP SUMMARY"]
+        direction LR
+        MM["Layer | Weights       | Biases  | Total Words\n──────┼───────────────┼─────────┼────────────\n  L1  | 10×32 = 320   | 32      |   352\n  L2  | 32×32 = 1024  | 32      |  1056\n  L3  | 32×2  =   64  |  2      |    66\n──────┼───────────────┼─────────┼────────────\nTOTAL |          1408 | 66      |  1474 × 16b"]
+    end

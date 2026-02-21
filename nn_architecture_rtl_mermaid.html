@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Neural Channel Equalizer — RTL Block Diagram</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mermaid/10.9.0/mermaid.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap');
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #08090f;
+      --panel:     #0d0f1a;
+      --accent1:   #00f0ff;
+      --accent2:   #a855f7;
+      --accent3:   #f59e0b;
+      --text:      #e2e8f0;
+      --muted:     #64748b;
+      --border:    rgba(0,240,255,0.18);
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Share Tech Mono', monospace;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none; z-index: 0;
+    }
+
+    header {
+      position: relative; z-index: 1;
+      text-align: center;
+      padding: 3rem 2rem 1.5rem;
+    }
+
+    .eyebrow {
+      font-size: .7rem;
+      letter-spacing: .35em;
+      color: var(--accent1);
+      text-transform: uppercase;
+      margin-bottom: .5rem;
+    }
+
+    h1 {
+      font-family: 'Orbitron', sans-serif;
+      font-weight: 900;
+      font-size: clamp(1.4rem, 4vw, 2.6rem);
+      line-height: 1.1;
+      background: linear-gradient(135deg, var(--accent1) 0%, var(--accent2) 60%, var(--accent3) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .subtitle {
+      margin-top: .75rem;
+      font-size: .8rem;
+      color: var(--muted);
+      letter-spacing: .1em;
+    }
+
+    .divider {
+      width: min(700px, 90vw);
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--accent1), var(--accent2), transparent);
+      margin: 1.5rem auto;
+      position: relative; z-index: 1;
+    }
+
+    .card {
+      position: relative; z-index: 1;
+      width: min(1400px, 96vw);
+      margin: 0 auto 2rem;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow:
+        0 0 0 1px rgba(168,85,247,.08),
+        0 4px 40px rgba(0,0,0,.6),
+        inset 0 1px 0 rgba(255,255,255,.04);
+    }
+
+    .card-header {
+      display: flex; align-items: center; gap: .75rem;
+      padding: .8rem 1.4rem;
+      border-bottom: 1px solid var(--border);
+      background: rgba(0,240,255,.03);
+    }
+
+    .dot { width: 12px; height: 12px; border-radius: 50%; }
+    .dot-r { background: #ff5f56; }
+    .dot-y { background: #ffbd2e; }
+    .dot-g { background: #27c93f; }
+
+    .card-title {
+      font-size: .7rem;
+      letter-spacing: .2em;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-left: .25rem;
+    }
+
+    .diagram-scroll {
+      overflow: auto;
+      padding: 2rem 1.5rem;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .mermaid {
+      min-width: 700px;
+      display: flex;
+      justify-content: center;
+    }
+
+    .mermaid svg {
+      background: transparent !important;
+      border-radius: 8px;
+    }
+
+    .badges {
+      position: relative; z-index: 1;
+      display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem;
+      padding: 0 2rem 2.5rem;
+    }
+
+    .badge {
+      font-size: .65rem;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      padding: .35rem .85rem;
+      border-radius: 99px;
+      border: 1px solid;
+    }
+
+    .badge-cyan   { color: var(--accent1); border-color: rgba(0,240,255,.35);   background: rgba(0,240,255,.06); }
+    .badge-purple { color: var(--accent2); border-color: rgba(168,85,247,.35);  background: rgba(168,85,247,.06); }
+    .badge-amber  { color: var(--accent3); border-color: rgba(245,158,11,.35);  background: rgba(245,158,11,.06); }
+
+    footer {
+      position: relative; z-index: 1;
+      padding: 1.5rem;
+      font-size: .65rem;
+      color: var(--muted);
+      letter-spacing: .08em;
+      text-align: center;
+    }
+
+    .diagram-scroll::-webkit-scrollbar { height: 6px; width: 6px; }
+    .diagram-scroll::-webkit-scrollbar-track { background: var(--bg); }
+    .diagram-scroll::-webkit-scrollbar-thumb { background: var(--accent2); border-radius: 3px; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <p class="eyebrow">RTL Block Diagram · Fixed-Point Hardware</p>
+    <h1>Neural Channel Equalizer<br>RTL Architecture</h1>
+    <p class="subtitle">Q1.14 Fixed-Point &nbsp;|&nbsp; 16-bit I/O &nbsp;|&nbsp; 64-bit Accumulator &nbsp;|&nbsp; 10 → 32 → 32 → 2</p>
+  </header>
+
+  <div class="divider"></div>
+
+  <div class="card">
+    <div class="card-header">
+      <span class="dot dot-r"></span>
+      <span class="dot dot-y"></span>
+      <span class="dot dot-g"></span>
+      <span class="card-title">RTL Block Diagram — Top to Bottom Data Flow</span>
+    </div>
+
+    <div class="diagram-scroll">
+      <div class="mermaid">
+flowchart TD
+    %% ============================================================
+    %% NEURAL CHANNEL EQUALIZER - RTL BLOCK DIAGRAM
+    %% Fixed-Point: Q1.14 | 16-bit I/O | 64-bit Accumulator
+    %% Architecture: 10 → 32 → 32 → 2  (ReLU / ReLU / Linear)
+    %% ============================================================
+
+    %% --- INPUT INTERFACE ---
+    subgraph INPUT ["INPUT INTERFACE  |  10 × 16-bit"]
+        direction TB
+        WIN["SHIFT REGISTER / WINDOW BUFFER\n5 Complex Received Symbols\n──────────────────────────────\nRe(t-2) Re(t-1) Re(t) Re(t+1) Re(t+2)\nIm(t-2) Im(t-1) Im(t) Im(t+1) Im(t+2)"]
+        SCALE["SCALE UNIT  ÷5  (>> shift + multiply)\nQ-format normalise to Q1.14 range\nmax_val = 5  →  keeps signal in [-1, +1]"]
+        WIN --> SCALE
+    end
+
+    %% --- LAYER 1 ---
+    subgraph L1 ["LAYER 1  —  HIDDEN  |  10 inputs → 32 neurons  |  ReLU"]
+        direction TB
+        L1_ROM_W["ROM_L1_W\n320 weights  (10 × 32)\n16-bit Q1.14\nRow-Major: [In_i × 32 + Neuron_n]"]
+        L1_ROM_B["ROM_L1_B\n32 biases\n16-bit Q1.14"]
+        L1_MAC["MAC ARRAY  ×32  (DSP SLICES)\n────────────────────────────────────────\n• 16b × 16b Multiply  →  32b product\n• 64b Accumulator (no mid-clip)\n• >> 14  (FRAC_BITS shift back to Q1.14)\n• + Bias\n• ReLU:  if acc < 0  →  acc = 0\n• Saturate: clamp to [-32768, 32767]"]
+        L1_ROM_W --> L1_MAC
+        L1_ROM_B --> L1_MAC
+        L1_REG["PIPELINE REGISTER  ×32\n16-bit Q1.14 outputs"]
+        L1_MAC --> L1_REG
+    end
+
+    %% --- LAYER 2 ---
+    subgraph L2 ["LAYER 2  —  HIDDEN  |  32 inputs → 32 neurons  |  ReLU"]
+        direction TB
+        L2_ROM_W["ROM_L2_W\n1024 weights  (32 × 32)\n16-bit Q1.14"]
+        L2_ROM_B["ROM_L2_B\n32 biases\n16-bit Q1.14"]
+        L2_MAC["MAC ARRAY  ×32  (DSP SLICES)\n────────────────────────────────────────\n• 16b × 16b Multiply  →  32b product\n• 64b Accumulator\n• >> 14  (re-scale)\n• + Bias\n• ReLU:  if acc < 0  →  acc = 0\n• Saturate: clamp to [-32768, 32767]"]
+        L2_ROM_W --> L2_MAC
+        L2_ROM_B --> L2_MAC
+        L2_REG["PIPELINE REGISTER  ×32\n16-bit Q1.14 outputs"]
+        L2_MAC --> L2_REG
+    end
+
+    %% --- LAYER 3 ---
+    subgraph L3 ["LAYER 3  —  OUTPUT  |  32 inputs → 2 neurons  |  Linear (no ReLU)"]
+        direction TB
+        L3_ROM_W["ROM_L3_W\n64 weights  (32 × 2)\n16-bit Q1.14"]
+        L3_ROM_B["ROM_L3_B\n2 biases\n16-bit Q1.14"]
+        L3_MAC["MAC ARRAY  ×2  (DSP SLICES)\n────────────────────────────────────────\n• 16b × 16b Multiply  →  32b product\n• 64b Accumulator\n• >> 14  (re-scale)\n• + Bias\n• NO ReLU  (linear activation)\n• Saturate: clamp to [-32768, 32767]"]
+        L3_ROM_W --> L3_MAC
+        L3_ROM_B --> L3_MAC
+        L3_REG["OUTPUT REGISTER  ×2\n16-bit Q1.14"]
+        L3_MAC --> L3_REG
+    end
+
+    %% --- OUTPUT INTERFACE ---
+    subgraph OUTPUT ["OUTPUT INTERFACE  |  2 × 16-bit"]
+        DESCALE["DE-SCALE UNIT  ×5\nRestore to signal amplitude range"]
+        OUT_IQ["OUTPUT STREAM\nI_out  [15:0]  Q1.14\nQ_out  [15:0]  Q1.14\n(1 equalized symbol per clock cycle)"]
+        DESCALE --> OUT_IQ
+    end
+
+    %% --- DATA FLOW ---
+    SCALE --> L1_MAC
+    L1_REG --> L2_MAC
+    L2_REG --> L3_MAC
+    L3_REG --> DESCALE
+
+    %% --- CONTROL PATH ---
+    subgraph CTRL ["CONTROL UNIT"]
+        FSM["SEQUENCER / FSM\n────────────────────────────\n• Window valid strobe\n• Layer-enable signals\n• ROM address counters\n• Accumulator clear\n• Pipeline stage counter\n• Output valid flag"]
+    end
+
+    CTRL -.->|layer_en, addr, clr| L1_MAC
+    CTRL -.->|layer_en, addr, clr| L2_MAC
+    CTRL -.->|layer_en, addr, clr| L3_MAC
+    CTRL -.->|window_valid| WIN
+
+    %% ============================================================
+    %% FIXED-POINT ARITHMETIC NOTES (DSP Slice Operation)
+    %% ============================================================
+    subgraph ARITH_NOTES ["DSP SLICE — Fixed-Point Detail  (Q1.14)"]
+        direction LR
+        N1["1. MULTIPLY\n  16b_signed × 16b_signed\n  → 32b_signed product\n  (no overflow here)"]
+        N2["2. ACCUMULATE\n  sum into 64b register\n  (n_inputs iterations\n   before shift)"]
+        N3["3. RE-SCALE\n  acc >> FRAC_BITS (14)\n  brings result back\n  to Q1.14 range"]
+        N4["4. BIAS ADD\n  acc += bias[n]\n  (already in Q1.14)"]
+        N5["5. ACTIVATION\n  L1,L2: ReLU\n    acc = max(0, acc)\n  L3: bypass"]
+        N6["6. SATURATE\n  16-bit clamp\n  max:  32767\n  min: -32768"]
+        N1 --> N2 --> N3 --> N4 --> N5 --> N6
+    end
+
+    %% ============================================================
+    %% MEMORY MAP SUMMARY
+    %% ============================================================
+    subgraph MEM_MAP ["ROM MEMORY MAP SUMMARY"]
+        direction LR
+        MM["Layer | Weights       | Biases  | Total Words\n──────┼───────────────┼─────────┼────────────\n  L1  | 10×32 = 320   | 32      |   352\n  L2  | 32×32 = 1024  | 32      |  1056\n  L3  | 32×2  =   64  |  2      |    66\n──────┼───────────────┼─────────┼────────────\nTOTAL |          1408 | 66      |  1474 × 16b"]
+    end
+      </div>
+    </div>
+  </div>
+
+  <div class="badges">
+    <span class="badge badge-cyan">Q1.14 Fixed-Point</span>
+    <span class="badge badge-cyan">16-bit I/O</span>
+    <span class="badge badge-cyan">64-bit MAC Accumulator</span>
+    <span class="badge badge-purple">10 → 32 → 32 → 2 Architecture</span>
+    <span class="badge badge-purple">ReLU · ReLU · Linear</span>
+    <span class="badge badge-purple">DSP Slices</span>
+    <span class="badge badge-amber">1474 × 16b ROM Total</span>
+    <span class="badge badge-amber">Saturation Clamp</span>
+    <span class="badge badge-amber">FSM Sequencer</span>
+  </div>
+
+  <footer>Neural Channel Equalizer · RTL Block Diagram · Fixed-Point Hardware Simulation (C++)</footer>
+
+  <script>
+    mermaid.initialize({
+      startOnLoad: true,
+      theme: 'dark',
+      flowchart: {
+        curve: 'basis',
+        padding: 20,
+        nodeSpacing: 50,
+        rankSpacing: 60,
+        htmlLabels: true,
+      },
+      themeVariables: {
+        background:          '#08090f',
+        primaryColor:        '#0f3460',
+        primaryTextColor:    '#eee',
+        primaryBorderColor:  '#444',
+        lineColor:           '#00f0ff',
+        secondaryColor:      '#533483',
+        tertiaryColor:       '#1a1a2e',
+        edgeLabelBackground: '#0d0f1a',
+        clusterBkg:          '#0d0f1a',
+        clusterBorder:       '#444',
+        fontFamily:          'Share Tech Mono, monospace',
+        fontSize:            '12px',
+      }
+    });
+  </script>
+</body>
+</html>

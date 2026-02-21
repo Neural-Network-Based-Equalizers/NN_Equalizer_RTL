@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Neural Channel Equalizer — Architecture</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mermaid/10.9.0/mermaid.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap');
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #08090f;
+      --panel:     #0d0f1a;
+      --accent1:   #00f0ff;
+      --accent2:   #a855f7;
+      --accent3:   #f59e0b;
+      --text:      #e2e8f0;
+      --muted:     #64748b;
+      --border:    rgba(0,240,255,0.18);
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Share Tech Mono', monospace;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    /* ── noise texture overlay ── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none; z-index: 0;
+    }
+
+    /* ── header ── */
+    header {
+      position: relative; z-index: 1;
+      text-align: center;
+      padding: 3rem 2rem 1.5rem;
+    }
+
+    .eyebrow {
+      font-size: .7rem;
+      letter-spacing: .35em;
+      color: var(--accent1);
+      text-transform: uppercase;
+      margin-bottom: .5rem;
+    }
+
+    h1 {
+      font-family: 'Orbitron', sans-serif;
+      font-weight: 900;
+      font-size: clamp(1.4rem, 4vw, 2.6rem);
+      line-height: 1.1;
+      background: linear-gradient(135deg, var(--accent1) 0%, var(--accent2) 60%, var(--accent3) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .subtitle {
+      margin-top: .75rem;
+      font-size: .8rem;
+      color: var(--muted);
+      letter-spacing: .1em;
+    }
+
+    /* ── divider ── */
+    .divider {
+      width: min(700px, 90vw);
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--accent1), var(--accent2), transparent);
+      margin: 1.5rem auto;
+      position: relative; z-index: 1;
+    }
+
+    /* ── diagram card ── */
+    .card {
+      position: relative; z-index: 1;
+      width: min(1400px, 96vw);
+      margin: 0 auto 3rem;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow:
+        0 0 0 1px rgba(168,85,247,.08),
+        0 4px 40px rgba(0,0,0,.6),
+        inset 0 1px 0 rgba(255,255,255,.04);
+    }
+
+    .card-header {
+      display: flex; align-items: center; gap: .75rem;
+      padding: .8rem 1.4rem;
+      border-bottom: 1px solid var(--border);
+      background: rgba(0,240,255,.03);
+    }
+
+    .dot { width: 12px; height: 12px; border-radius: 50%; }
+    .dot-r { background: #ff5f56; }
+    .dot-y { background: #ffbd2e; }
+    .dot-g { background: #27c93f; }
+
+    .card-title {
+      font-size: .7rem;
+      letter-spacing: .2em;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-left: .25rem;
+    }
+
+    .diagram-scroll {
+      overflow-x: auto;
+      overflow-y: hidden;
+      padding: 2rem 1.5rem;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    /* ── Mermaid tweaks ── */
+    .mermaid {
+      min-width: 900px;
+      display: flex;
+      justify-content: center;
+    }
+
+    /* Override Mermaid's default SVG background */
+    .mermaid svg {
+      background: transparent !important;
+      border-radius: 8px;
+    }
+
+    /* ── badges ── */
+    .badges {
+      position: relative; z-index: 1;
+      display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem;
+      padding: 0 2rem 2.5rem;
+    }
+
+    .badge {
+      font-size: .65rem;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      padding: .35rem .85rem;
+      border-radius: 99px;
+      border: 1px solid;
+    }
+
+    .badge-cyan  { color: var(--accent1); border-color: rgba(0,240,255,.35); background: rgba(0,240,255,.06); }
+    .badge-purple{ color: var(--accent2); border-color: rgba(168,85,247,.35); background: rgba(168,85,247,.06); }
+    .badge-amber { color: var(--accent3); border-color: rgba(245,158,11,.35); background: rgba(245,158,11,.06); }
+
+    /* ── footer ── */
+    footer {
+      position: relative; z-index: 1;
+      padding: 1.5rem;
+      font-size: .65rem;
+      color: var(--muted);
+      letter-spacing: .08em;
+      text-align: center;
+    }
+
+    /* scrollbar */
+    .diagram-scroll::-webkit-scrollbar { height: 6px; }
+    .diagram-scroll::-webkit-scrollbar-track { background: var(--bg); }
+    .diagram-scroll::-webkit-scrollbar-thumb { background: var(--accent2); border-radius: 3px; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <p class="eyebrow">Deep Learning · Signal Processing</p>
+    <h1>Neural Channel Equalizer<br>Architecture</h1>
+    <p class="subtitle">16-QAM · Fixed-Point Hardware Simulation · 27-Flavor Dataset</p>
+  </header>
+
+  <div class="divider"></div>
+
+  <div class="card">
+    <div class="card-header">
+      <span class="dot dot-r"></span>
+      <span class="dot dot-y"></span>
+      <span class="dot dot-g"></span>
+      <span class="card-title">System Architecture Flowchart — Left to Right</span>
+    </div>
+
+    <div class="diagram-scroll">
+      <div class="mermaid">
+flowchart LR
+    subgraph INPUT["INPUT LAYER — 10 Neurons\n(Context Window · 5 Complex Symbols)"]
+        direction TB
+        Re0("Re t-2")
+        Re1("Re t-1")
+        Re2("Re t  ← center")
+        Re3("Re t+1")
+        Re4("Re t+2")
+        Im0("Im t-2")
+        Im1("Im t-1")
+        Im2("Im t  ← center")
+        Im3("Im t+1")
+        Im4("Im t+2")
+    end
+    subgraph SCALE["PRE-PROCESSING\n(Scaling ÷ max_val=5)"]
+        SC("Normalize\n[-1 , +1]")
+    end
+    subgraph L1["LAYER 1 — dense_3\n32 Neurons · ReLU\n(Feature Extraction)\nL2 Reg λ=4e-6"]
+        N1_1("●"); N1_2("●"); N1_3("●")
+        N1_d("  ⋮  ")
+        N1_32("●")
+    end
+    subgraph L2["LAYER 2 — dense_4\n32 Neurons · ReLU\n(Non-linear Solving)\nL2 Reg λ=4e-6"]
+        N2_1("●"); N2_2("●"); N2_3("●")
+        N2_d("  ⋮  ")
+        N2_32("●")
+    end
+    subgraph L3["OUTPUT LAYER — dense_5\n2 Neurons · Linear\n(Equalized Symbol)"]
+        O1("I\nReal")
+        O2("Q\nImag")
+    end
+    subgraph CHANNEL["DIVERSE CHANNEL MODEL\n'27-Flavor' Dataset"]
+        direction TB
+        TX("16-QAM\nTransmitter")
+        CD("Chromatic Dispersion\nCD ∈ {0.1, 0.2, 0.3}")
+        NL("Kerr Nonlinearity\nγ ∈ {0.02, 0.03, 0.05}")
+        PN("Phase Noise\nstrength = 0.0002")
+        AWGN("AWGN\nSNR ∈ {20, 25, 30} dB")
+        RX("Received\nSymbols")
+        TX --> CD --> NL --> PN --> AWGN --> RX
+    end
+    subgraph HW["HARDWARE FIXED-POINT SIMULATOR (C++)"]
+        direction TB
+        FP("Q1.14 Format · 16-bit Integers\nMAC Unit · 64-bit Accumulator")
+        SAT("Saturation Clamp\n[-32768 , +32767]")
+        RELU_HW("ReLU Gate\n(L1, L2 only)")
+        FP --> RELU_HW --> SAT
+    end
+    RX --> INPUT
+    INPUT --> SCALE --> L1 --> L2 --> L3
+    L3 --> OUT1("Predicted I")
+    L3 --> OUT2("Predicted Q")
+    L1 -.->|"Quantize weights\nto integers"| HW
+    L2 -.->|"Quantize weights\nto integers"| HW
+    L3 -.->|"Quantize weights\nto integers"| HW
+    style CHANNEL fill:#1a1a2e,color:#eee,stroke:#444
+    style INPUT   fill:#0f3460,color:#eee,stroke:#444
+    style SCALE   fill:#16213e,color:#eee,stroke:#444
+    style L1      fill:#533483,color:#eee,stroke:#444
+    style L2      fill:#533483,color:#eee,stroke:#444
+    style L3      fill:#0f3460,color:#eee,stroke:#444
+    style HW      fill:#1a1a1a,color:#ccc,stroke:#888,stroke-dasharray:5
+      </div>
+    </div>
+  </div>
+
+  <div class="badges">
+    <span class="badge badge-cyan">TensorFlow / Keras</span>
+    <span class="badge badge-cyan">16-QAM Modulation</span>
+    <span class="badge badge-purple">Dense 10 → 32 → 32 → 2</span>
+    <span class="badge badge-purple">L2 Regularization λ=4e-6</span>
+    <span class="badge badge-amber">Q1.14 Fixed-Point</span>
+    <span class="badge badge-amber">64-bit MAC Accumulator</span>
+    <span class="badge badge-amber">C++ HW Simulator</span>
+  </div>
+
+  <footer>Neural Channel Equalizer · Architecture Diagram · Fixed-Point Hardware Simulation</footer>
+
+  <script>
+    mermaid.initialize({
+      startOnLoad: true,
+      theme: 'dark',
+      flowchart: {
+        curve: 'basis',
+        padding: 20,
+        nodeSpacing: 50,
+        rankSpacing: 70,
+      },
+      themeVariables: {
+        background:       '#08090f',
+        primaryColor:     '#0f3460',
+        primaryTextColor: '#eee',
+        primaryBorderColor: '#444',
+        lineColor:        '#00f0ff',
+        secondaryColor:   '#533483',
+        tertiaryColor:    '#1a1a2e',
+        edgeLabelBackground: '#0d0f1a',
+        clusterBkg:       '#0d0f1a',
+        clusterBorder:    '#444',
+        fontFamily:       'Share Tech Mono, monospace',
+        fontSize:         '13px',
+      }
+    });
+  </script>
+</body>
+</html>
