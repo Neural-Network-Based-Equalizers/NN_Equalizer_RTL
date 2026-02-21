@@ -1,0 +1,121 @@
+flowchart TD
+    %% ============================================================
+    %% NEURAL CHANNEL EQUALIZER - RTL BLOCK DIAGRAM (FINAL v3.0)
+    %% Based on: diverse_channles.ipynb + equalizer_sim.cpp
+    %% Fixed-Point: Q1.14 | 16-bit I/O | 64-bit Accumulator
+    %% Architecture: 10 → 32 → 32 → 2  (ReLU / ReLU / Linear)
+    %% Training Dataset: 27-Flavor (3×SNR × 4×CD × 4×Gamma)
+    %% ============================================================
+
+    %% --- INPUT INTERFACE ---
+    subgraph INPUT ["INPUT INTERFACE  |  10 × 16-bit | Cycle: 1"]
+        direction TB
+        WIN["SHIFT REGISTER / WINDOW BUFFER\n════════════════════════════════════════\n5 Complex Received Symbols → 10 values\n[Re₋₂ Re₋₁ Re₀ Re₊₁ Re₊₂ | Im₋₂ Im₋₁ Im₀ Im₊₁ Im₊₂]\n────────────────────────────────────────\n• Shifts on symbol_valid pulse\n• Stores last 5 received symbols\n• Zero-padding at boundaries"]
+        SCALE["FIXED PRE-SCALER  (÷5.0)\n════════════════════════════════════════\nscaled[i] = (input[i] × 3277) >>> 14\n────────────────────────────────────────\n⚠️ CRITICAL: Fixed divisor (not dynamic!)\n⚠️ Constant: 3277 = floor(16384/5)\n⚠️ Python Ref: diverse_channles.ipynb line 47\n────────────────────────────────────────\n• Maps signal to [-1.0, +1.0] Q1.14 range\n• Prevents MAC saturation overflow"]
+        WIN --> SCALE
+    end
+
+    %% --- LAYER 1 ---
+    subgraph L1 ["LAYER 1 — dense_3  |  10 → 32  |  ReLU + L2(λ=4e-6) | Cycles: 12"]
+        direction TB
+        L1_ROM_W["ROM_L1_W  (Block RAM)\n════════════════════════════════════════\n320 weights (10 inputs × 32 neurons)\n16-bit signed Q1.14\n────────────────────────────────────────\nADDRESSING (Row-Major Storage):\naddr = input_idx × 32 + neuron_idx\n────────────────────────────────────────\nC++ Ref: equalizer_sim.cpp line 36\n  w_idx = i * (W.size/n_inputs) + neuron_idx"]
+        L1_ROM_B["ROM_L1_B  (Distributed RAM)\n════════════════════════════════════════\n32 biases\n16-bit signed Q1.14\n────────────────────────────────────────\naddr = neuron_idx"]
+        L1_MAC["MAC ARRAY × 32 NEURONS  (DSP48E2 Slices)\n════════════════════════════════════════\nPER-NEURON COMPUTE SEQUENCE:\n────────────────────────────────────────\n1. INIT ACCUMULATOR:\n   acc[63:0] = 0  (64-bit zero)\n   \n2. MAC LOOP (i = 0 to 9):\n   product[31:0] = input[i] × weight[i][n]\n   acc[63:0] += sign_extend(product, 64)\n   \n3. RESCALE (Fixed-Point Adjustment):\n   acc = acc >>> 14  (arithmetic right shift)\n   ⚠️ Converts Q2.28 → Q1.14\n   ⚠️ C++ Ref: line 51\n   \n4. ADD BIAS (Post-Shift):\n   acc += sign_extend(bias[n], 64)\n   ⚠️ CRITICAL: Bias added AFTER shift!\n   ⚠️ C++ Ref: line 54\n   \n5. RELU ACTIVATION:\n   if (acc[63] == 1) acc = 0  // Check sign bit\n   ⚠️ Python Ref: activation='relu' (line 33)\n   \n6. SATURATE TO 16-BIT OUTPUT:\n   if (acc > 32767)  out = 32767\n   if (acc < -32768) out = -32768\n   else out = acc[15:0]\n════════════════════════════════════════\nTotal Cycles: 10 MAC + 2 overhead = 12\nL2 Regularization: λ=4e-6 (training only)"]
+        L1_ROM_W --> L1_MAC
+        L1_ROM_B --> L1_MAC
+        L1_REG["PIPELINE REGISTER BANK  ×32\n════════════════════════════════════════\n16-bit Q1.14 signed outputs\nLatched on layer1_done pulse"]
+        L1_MAC --> L1_REG
+    end
+
+    %% --- LAYER 2 ---
+    subgraph L2 ["LAYER 2 — dense_4  |  32 → 32  |  ReLU + L2(λ=4e-6) | Cycles: 34"]
+        direction TB
+        L2_ROM_W["ROM_L2_W  (Block RAM)\n════════════════════════════════════════\n1024 weights (32 × 32)\n16-bit Q1.14\n────────────────────────────────────────\naddr = input_idx × 32 + neuron_idx"]
+        L2_ROM_B["ROM_L2_B  (Distributed RAM)\n════════════════════════════════════════\n32 biases\n16-bit Q1.14"]
+        L2_MAC["MAC ARRAY × 32 NEURONS\n════════════════════════════════════════\nIDENTICAL SEQUENCE TO LAYER 1:\n────────────────────────────────────────\n1. acc = 0\n2. FOR i=0 to 31:\n     acc += input[i] × weight[i][n]\n3. acc = acc >>> 14\n4. acc += bias[n]\n5. if (acc < 0) acc = 0  // ReLU\n6. saturate to 16-bit\n════════════════════════════════════════\nTotal Cycles: 32 MAC + 2 = 34"]
+        L2_ROM_W --> L2_MAC
+        L2_ROM_B --> L2_MAC
+        L2_REG["PIPELINE REGISTER BANK  ×32\n16-bit Q1.14 outputs"]
+        L2_MAC --> L2_REG
+    end
+
+    %% --- LAYER 3 ---
+    subgraph L3 ["LAYER 3 — dense_5  |  32 → 2  |  Linear (No ReLU) | Cycles: 34"]
+        direction TB
+        L3_ROM_W["ROM_L3_W  (Distributed RAM)\n════════════════════════════════════════\n64 weights (32 × 2)\n16-bit Q1.14\n────────────────────────────────────────\naddr = input_idx × 2 + neuron_idx"]
+        L3_ROM_B["ROM_L3_B  (Distributed RAM)\n════════════════════════════════════════\n2 biases (I_out, Q_out)\n16-bit Q1.14"]
+        L3_MAC["MAC ARRAY × 2 NEURONS\n════════════════════════════════════════\nSAME AS LAYER 2, EXCEPT:\n────────────────────────────────────────\n1. acc = 0\n2. FOR i=0 to 31:\n     acc += input[i] × weight[i][n]\n3. acc = acc >>> 14\n4. acc += bias[n]\n5. [SKIP ReLU - Linear output]\n6. saturate to 16-bit\n════════════════════════════════════════\nTotal Cycles: 32 MAC + 2 = 34"]
+        L3_ROM_W --> L3_MAC
+        L3_ROM_B --> L3_MAC
+        L3_REG["OUTPUT REGISTER  ×2\n════════════════════════════════════════\nI_out[15:0]  Q1.14 (Real component)\nQ_out[15:0]  Q1.14 (Imaginary component)"]
+        L3_MAC --> L3_REG
+    end
+
+    %% --- OUTPUT INTERFACE ---
+    subgraph OUTPUT ["OUTPUT INTERFACE  |  2 × 16-bit | Cycle: 0"]
+        OUT_IQ["OUTPUT BUS\n════════════════════════════════════════\nI_out[15:0]  Q1.14 signed\nQ_out[15:0]  Q1.14 signed\nvalid_out:   1-cycle pulse\n────────────────────────────────────────\n⚠️ NO POST-SCALING!\n⚠️ Output stays in Q1.14 [-1.0, +1.0]\n⚠️ Python model outputs directly\n   (diverse_channles.ipynb - no ×5 rescale)\n════════════════════════════════════════\nThroughput: 1 symbol per 81 cycles\nLatency: 81 clock cycles total"]
+    end
+
+    %% --- DATA FLOW ---
+    SCALE -->|10 × 16b Q1.14| L1_MAC
+    L1_REG -->|32 × 16b Q1.14| L2_MAC
+    L2_REG -->|32 × 16b Q1.14| L3_MAC
+    L3_REG -->|2 × 16b Q1.14| OUT_IQ
+
+    %% --- CONTROL PATH ---
+    subgraph CTRL ["CONTROL UNIT — FSM"]
+        direction TB
+        FSM["STATE MACHINE\n════════════════════════════════════════\nSTATES:\n• IDLE          : Wait for symbol_valid\n• SHIFT_WINDOW  : Update shift register (1 cycle)\n• SCALE_INPUT   : Fixed ÷5 scaling (1 cycle)\n• COMPUTE_L1    : Layer 1 MAC (12 cycles)\n• WAIT_L1       : Register propagation (1 cycle)\n• COMPUTE_L2    : Layer 2 MAC (34 cycles)\n• WAIT_L2       : Register propagation (1 cycle)\n• COMPUTE_L3    : Layer 3 MAC (34 cycles)\n• OUTPUT_VALID  : Assert valid_out (1 cycle)\n════════════════════════════════════════\nTOTAL LATENCY: 1+1+12+1+34+1+34+1 = 85 cycles\nInitiation Interval: 85 cycles (no pipelining)"]
+        SIGNALS["CONTROL SIGNALS\n────────────────────────────────────────\nInputs:\n• symbol_valid (external handshake)\n• clk, rst_n\n────────────────────────────────────────\nOutputs:\n• window_shift_en\n• layer1_en, layer1_done\n• layer2_en, layer2_done\n• layer3_en, layer3_done\n• rom_addr_L1[8:0]   (9 bits for 320)\n• rom_addr_L2[10:0]  (11 bits for 1024)\n• rom_addr_L3[5:0]   (6 bits for 64)\n• acc_clear\n• valid_out"]
+        FSM --> SIGNALS
+    end
+
+    CTRL -.->|layer_en, rom_addr, acc_clear| L1_MAC
+    CTRL -.->|layer_en, rom_addr, acc_clear| L2_MAC
+    CTRL -.->|layer_en, rom_addr, acc_clear| L3_MAC
+    CTRL -.->|shift_en| WIN
+    CTRL -.->|scale_en| SCALE
+    CTRL -.->|valid_out| OUT_IQ
+
+    %% ============================================================
+    %% CRITICAL: DSP OPERATION (PER C++ GOLDEN MODEL)
+    %% ============================================================
+    subgraph ARITH ["✅ VERIFIED DSP ARITHMETIC (Per equalizer_sim.cpp)"]
+        direction TB
+        A1["STEP 1: INITIALIZE\n════════════════════════════════════════\nacc[63:0] ← 0\n────────────────────────────────────────\n⚠️ Start at ZERO (not bias!)\n⚠️ C++ Ref: line 38 'long long accumulator = 0'"]
+        A2["STEP 2: MULTIPLY-ACCUMULATE LOOP\n════════════════════════════════════════\nFOR i = 0 TO num_inputs-1:\n  prod[31:0] = input[i] × weight[i]\n  acc[63:0] += {{32{prod[31]}}, prod[31:0]}\nEND FOR\n────────────────────────────────────────\n⚠️ 16-bit × 16-bit = 32-bit product (Q2.28)\n⚠️ Sign-extend to 64-bit before adding\n⚠️ C++ Ref: lines 42-46"]
+        A3["STEP 3: ARITHMETIC RIGHT SHIFT\n════════════════════════════════════════\nacc[63:0] = acc[63:0] >>> FRAC_BITS (14)\n────────────────────────────────────────\n⚠️ Rescales Q2.28 → Q1.14\n⚠️ Preserves sign (arithmetic, not logical)\n⚠️ C++ Ref: line 51 'acc >> FRAC_BITS'"]
+        A4["STEP 4: ADD BIAS\n════════════════════════════════════════\nacc += {{48{bias[15]}}, bias[15:0]}\n────────────────────────────────────────\n⚠️ Bias is already Q1.14\n⚠️ Added AFTER shift (not before!)\n⚠️ C++ Ref: line 54 'acc += bias'"]
+        A5["STEP 5: ACTIVATION FUNCTION\n════════════════════════════════════════\nIF use_relu THEN\n  IF acc[63] == 1 THEN  // Negative?\n    acc ← 0\nELSE\n  [bypass]  // Linear for Layer 3\n────────────────────────────────────────\n⚠️ C++ Ref: line 57\n⚠️ Python Ref: activation='relu' (line 33)"]
+        A6["STEP 6: SATURATE TO 16-BIT\n════════════════════════════════════════\nIF acc > 32767 THEN\n  output = 32767\nELSEIF acc < -32768 THEN\n  output = -32768\nELSE\n  output = acc[15:0]\n────────────────────────────────────────\n⚠️ Prevents wrap-around overflow\n⚠️ C++ Ref: lines 60-61"]
+        A1 --> A2 --> A3 --> A4 --> A5 --> A6
+    end
+
+    %% ============================================================
+    %% TIMING ANALYSIS
+    %% ============================================================
+    subgraph TIMING ["⏱️ PIPELINE TIMING BREAKDOWN"]
+        direction LR
+        T["Cycle 0:       symbol_valid asserted\nCycle 1:       Window shift\nCycle 2:       Input scaling (÷5)\nCycle 3-14:    Layer 1 MAC (12 cycles)\nCycle 15:      L1 → L2 register transfer\nCycle 16-49:   Layer 2 MAC (34 cycles)\nCycle 50:      L2 → L3 register transfer\nCycle 51-84:   Layer 3 MAC (34 cycles)\nCycle 85:      valid_out pulse\n────────────────────────────────────────\n⏱️  Total Latency: 85 cycles\n⏱️  Throughput: 1 symbol / 85 cycles\n⏱️  Clock Freq (example): 100 MHz\n⏱️  Symbol Rate: 1.18 Msymbols/sec"]
+    end
+
+    %% ============================================================
+    %% MEMORY MAP
+    %% ============================================================
+    subgraph MEM_MAP ["💾 ROM MEMORY REQUIREMENTS"]
+        direction LR
+        MM["Layer | Weights      | Biases | Total  | Addr Bits | ROM Type\n──────┼──────────────┼────────┼────────┼───────────┼──────────\n  L1  | 10×32 = 320  | 32     |  352   | 9 bits    | BRAM\n  L2  | 32×32 = 1024 | 32     | 1056   | 11 bits   | BRAM\n  L3  | 32×2  = 64   | 2      |  66    | 6 bits    | LUTRAM\n──────┼──────────────┼────────┼────────┼───────────┼──────────\nTOTAL | 1408 weights | 66     | 1474   | Mixed     | 2.88 KB\n════════════════════════════════════════════════════════════\nTotal Storage: 1474 × 16 bits = 23,584 bits ≈ 2.88 KB\nXilinx Estimate: ~2 BRAM18K (Ultrascale+)"]
+    end
+
+    %% ============================================================
+    %% TRAINING DATASET CHARACTERISTICS
+    %% ============================================================
+    subgraph DATASET ["📊 TRAINING DATASET (27-Flavor Diverse Channel)"]
+        direction TB
+        D["Parameter Space:\n════════════════════════════════════════\nSNR:   [20, 25, 30] dB         (3 values)\nCD:    [0.1, 0.2, 0.3, 0.3]    (4 values)\nGamma: [0.02, 0.03, 0.05, 0.05](4 values)\nPhase Noise: 0.0002 (constant)\n────────────────────────────────────────\nTotal Combinations: 3 × 4 × 4 = 48\nSamples per combo: 1000 symbols\nTotal Training Samples: 48,000\n════════════════════════════════════════\nPython Ref: diverse_channles.ipynb lines 30-59"]
+    end
+
+    style ARITH fill:#1a1a00,stroke:#ffaa00,stroke-width:3px,color:#fff
+    style TIMING fill:#001a33,stroke:#0088ff,stroke-width:2px,color:#fff
+    style MEM_MAP fill:#1a001a,stroke:#ff00ff,stroke-width:2px,color:#fff
+    style DATASET fill:#001a1a,stroke:#00ffff,stroke-width:2px,color:#fff
