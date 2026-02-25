@@ -1,0 +1,1539 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NN Equalizer — Layer RTL Architecture</title>
+    <style>
+        :root {
+            --bg: #0a0e18;
+            --text: #e8eaf0;
+            --dim: #7a8499;
+            --cyan: #00d4ff;
+            --green: #39ff14;
+            --gold: #f5a623;
+            --purple: #a855f7;
+            --orange: #fb923c;
+            --red: #e94560;
+            --blue: #3b82f6;
+            --border: rgba(255, 255, 255, 0.10);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            padding: 2rem;
+        }
+
+        h1 {
+            text-align: center;
+            color: var(--cyan);
+            font-size: 1.6rem;
+            letter-spacing: 0.1em;
+            margin-bottom: 0.3rem;
+        }
+
+        .sub {
+            text-align: center;
+            color: var(--gold);
+            font-size: 0.8rem;
+            margin-bottom: 2rem;
+        }
+
+        /* === DIAGRAM CANVAS === */
+        .diagram-section {
+            max-width: 960px;
+            margin: 0 auto 3rem;
+        }
+
+        .diagram-section h2 {
+            color: var(--purple);
+            font-size: 1.1rem;
+            border-bottom: 1px solid var(--purple);
+            padding-bottom: 0.4rem;
+            margin-bottom: 1.5rem;
+            letter-spacing: 0.06em;
+        }
+
+        .diagram-section h3 {
+            color: var(--cyan);
+            font-size: 0.85rem;
+            margin: 1.5rem 0 0.8rem;
+        }
+
+        /* SVG diagrams */
+        svg {
+            display: block;
+            margin: 0 auto;
+        }
+
+        svg text {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+        }
+
+        .note-box {
+            background: rgba(168, 85, 247, 0.08);
+            border: 1px solid rgba(168, 85, 247, 0.3);
+            border-radius: 8px;
+            padding: 0.8rem 1rem;
+            margin: 1rem 0;
+            font-size: 0.78rem;
+            line-height: 1.7;
+            color: var(--dim);
+        }
+
+        .note-box strong {
+            color: var(--gold);
+        }
+
+        .note-box .hl {
+            color: var(--cyan);
+        }
+
+        .warn {
+            color: var(--red);
+            font-weight: 600;
+        }
+
+        .legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1rem;
+            margin: 1rem 0;
+            font-size: 0.72rem;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+        }
+
+        .legend-color {
+            width: 16px;
+            height: 16px;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>◈ NEURAL NETWORK LAYERS — RTL ARCHITECTURE ◈</h1>
+    <div class="sub">Definitive Datapath for RTL Implementation</div>
+
+    <!-- ============================================ -->
+    <!-- SECTION 1: SINGLE NEURON COMPUTE ENGINE      -->
+    <!-- ============================================ -->
+    <div class="diagram-section">
+        <h2>① Single Neuron Compute Engine (Core Datapath)</h2>
+        <p style="color:var(--dim);font-size:0.78rem;margin-bottom:1rem;">This is the heart of every layer. One neuron
+            processes all its inputs sequentially, then produces one 16-bit output.</p>
+
+        <div class="legend">
+            <div class="legend-item">
+                <div class="legend-color" style="background:#2d6a4f"></div> Memory (ROM)
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background:#e07b00"></div> Arithmetic Op
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background:#2563eb"></div> Activation
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background:#dc2626"></div> Saturation
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background:#1e3a5f"></div> Register
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background:#6b21a8"></div> Control
+            </div>
+        </div>
+
+        <svg viewBox="0 0 800 920" width="800" height="920" xmlns="http://www.w3.org/2000/svg">
+            <!-- Background grid -->
+            <defs>
+                <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+                    <path d="M 20 0 L 0 0 0 20" fill="none" stroke="rgba(255,255,255,0.03)" stroke-width="0.5" />
+                </pattern>
+                <marker id="arrow" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto" fill="#00d4ff">
+                    <polygon points="0 0, 8 3, 0 6" />
+                </marker>
+                <marker id="arrow-gold" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto" fill="#f5a623">
+                    <polygon points="0 0, 8 3, 0 6" />
+                </marker>
+                <marker id="arrow-red" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto" fill="#e94560">
+                    <polygon points="0 0, 8 3, 0 6" />
+                </marker>
+            </defs>
+            <rect width="800" height="920" fill="var(--bg)" rx="12" />
+            <rect width="800" height="920" fill="url(#grid)" rx="12" />
+
+            <!-- Title -->
+            <text x="400" y="30" text-anchor="middle" fill="#a855f7" font-size="14" font-weight="600"
+                letter-spacing="2">NEURON COMPUTE ENGINE — DATAPATH</text>
+
+            <!-- ===== INPUT MUX (left side) ===== -->
+            <rect x="30" y="120" width="160" height="60" rx="6" fill="#1e3a5f" stroke="#00d4ff" stroke-width="1.5" />
+            <text x="110" y="145" text-anchor="middle" fill="#00d4ff" font-size="11" font-weight="600">Input MUX</text>
+            <text x="110" y="163" text-anchor="middle" fill="#7a8499" font-size="9">selects input[i]</text>
+
+            <!-- Input bus label -->
+            <text x="15" y="105" fill="#7a8499" font-size="9">inputs[0..N-1]</text>
+            <line x1="110" y1="100" x2="110" y2="120" stroke="#00d4ff" stroke-width="1.5" marker-end="url(#arrow)" />
+            <text x="130" y="112" fill="#00d4ff" font-size="8">N×16b</text>
+
+            <!-- input_idx control -->
+            <line x1="30" y1="150" x2="10" y2="150" stroke="#f5a623" stroke-width="1" stroke-dasharray="4,3" />
+            <text x="5" y="145" fill="#f5a623" font-size="8" text-anchor="end">input_idx</text>
+
+            <!-- From Input MUX down to multiplier -->
+            <line x1="110" y1="180" x2="110" y2="230" stroke="#00d4ff" stroke-width="2" marker-end="url(#arrow)" />
+            <text x="130" y="210" fill="#00d4ff" font-size="9" font-weight="500">a [15:0]</text>
+            <text x="130" y="222" fill="#7a8499" font-size="8">16-bit signed</text>
+
+            <!-- ===== WEIGHT ROM (right side) ===== -->
+            <rect x="500" y="55" width="200" height="90" rx="6" fill="#1a3d2e" stroke="#39ff14" stroke-width="1.5" />
+            <text x="600" y="78" text-anchor="middle" fill="#39ff14" font-size="12" font-weight="600">Weight ROM</text>
+            <text x="600" y="95" text-anchor="middle" fill="#7a8499" font-size="9">Depth = N_IN × N_OUT</text>
+            <text x="600" y="110" text-anchor="middle" fill="#f5a623" font-size="9">addr = input_idx × N_OUT</text>
+            <text x="600" y="125" text-anchor="middle" fill="#f5a623" font-size="9"> + neuron_idx</text>
+
+            <!-- Weight ROM address input -->
+            <line x1="500" y1="100" x2="475" y2="100" stroke="#f5a623" stroke-width="1" stroke-dasharray="4,3" />
+            <text x="470" y="95" fill="#f5a623" font-size="8" text-anchor="end">w_addr</text>
+
+            <!-- Weight ROM output down to multiplier -->
+            <line x1="600" y1="145" x2="600" y2="200" stroke="#39ff14" stroke-width="1.5" />
+            <line x1="600" y1="200" x2="410" y2="200" stroke="#39ff14" stroke-width="1.5" />
+            <line x1="410" y1="200" x2="410" y2="230" stroke="#39ff14" stroke-width="1.5" marker-end="url(#arrow)" />
+            <text x="500" y="195" fill="#39ff14" font-size="9" font-weight="500">b [15:0]</text>
+
+            <!-- ===== MULTIPLIER ===== -->
+            <circle cx="260" cy="260" r="32" fill="#3d2200" stroke="#e07b00" stroke-width="2" />
+            <text x="260" y="256" text-anchor="middle" fill="#e07b00" font-size="22" font-weight="700">×</text>
+            <text x="260" y="275" text-anchor="middle" fill="#e07b00" font-size="8">16b × 16b</text>
+
+            <!-- input a to multiplier -->
+            <line x1="110" y1="230" x2="110" y2="260" stroke="#00d4ff" stroke-width="1.5" />
+            <line x1="110" y1="260" x2="228" y2="260" stroke="#00d4ff" stroke-width="1.5" marker-end="url(#arrow)" />
+
+            <!-- weight b to multiplier -->
+            <line x1="410" y1="260" x2="292" y2="260" stroke="#39ff14" stroke-width="1.5" marker-end="url(#arrow)" />
+
+            <!-- Multiplier output -->
+            <line x1="260" y1="292" x2="260" y2="330" stroke="#e07b00" stroke-width="2" marker-end="url(#arrow)" />
+            <text x="280" y="318" fill="#e07b00" font-size="9" font-weight="500">product [31:0]</text>
+
+            <!-- ===== SIGN EXTEND ===== -->
+            <rect x="200" y="330" width="120" height="35" rx="4" fill="#2a1a00" stroke="#e07b00" stroke-width="1" />
+            <text x="260" y="352" text-anchor="middle" fill="#e07b00" font-size="10">Sign Ext → 64b</text>
+
+            <!-- Sign extend output -->
+            <line x1="260" y1="365" x2="260" y2="400" stroke="#e07b00" stroke-width="2" marker-end="url(#arrow)" />
+            <text x="280" y="388" fill="#e07b00" font-size="8">ext_prod [63:0]</text>
+
+            <!-- ===== MAC ADDER ===== -->
+            <circle cx="260" cy="430" r="28" fill="#3d2200" stroke="#e07b00" stroke-width="2" />
+            <text x="260" y="435" text-anchor="middle" fill="#e07b00" font-size="20" font-weight="700">+</text>
+
+            <!-- Label -->
+            <text x="220" y="420" text-anchor="end" fill="#7a8499" font-size="9">MAC</text>
+            <text x="220" y="432" text-anchor="end" fill="#7a8499" font-size="9">Adder</text>
+
+            <!-- MAC Adder output down to Accumulator -->
+            <line x1="260" y1="458" x2="260" y2="500" stroke="#e07b00" stroke-width="2" marker-end="url(#arrow)" />
+            <text x="280" y="485" fill="#e07b00" font-size="8">acc_next [63:0]</text>
+
+            <!-- ===== ACCUMULATOR REGISTER ===== -->
+            <polygon points="200,500 320,500 300,545 220,545" fill="#1e3a5f" stroke="#00d4ff" stroke-width="1.5" />
+            <text x="260" y="520" text-anchor="middle" fill="#00d4ff" font-size="10" font-weight="600">acc_reg</text>
+            <text x="260" y="535" text-anchor="middle" fill="#7a8499" font-size="8">[63:0] init=0</text>
+
+            <!-- acc_clear signal -->
+            <line x1="320" y1="520" x2="360" y2="520" stroke="#e94560" stroke-width="1" stroke-dasharray="4,3" />
+            <text x="365" y="518" fill="#e94560" font-size="8">acc_clear</text>
+
+            <!-- clk signal -->
+            <line x1="200" y1="530" x2="175" y2="530" stroke="#f5a623" stroke-width="1" stroke-dasharray="4,3" />
+            <text x="170" y="528" fill="#f5a623" font-size="8" text-anchor="end">clk</text>
+
+            <!-- FEEDBACK LOOP: acc_reg back to MAC Adder -->
+            <line x1="320" y1="530" x2="400" y2="530" stroke="#00d4ff" stroke-width="1.5" stroke-dasharray="6,3" />
+            <line x1="400" y1="530" x2="400" y2="430" stroke="#00d4ff" stroke-width="1.5" stroke-dasharray="6,3" />
+            <line x1="400" y1="430" x2="288" y2="430" stroke="#00d4ff" stroke-width="1.5" stroke-dasharray="6,3"
+                marker-end="url(#arrow)" />
+            <text x="410" y="480" fill="#00d4ff" font-size="8">feedback</text>
+            <text x="410" y="492" fill="#7a8499" font-size="7">acc_reg → MAC Adder</text>
+
+            <!-- acc_reg output down (after MAC loop done) -->
+            <line x1="260" y1="545" x2="260" y2="585" stroke="#00d4ff" stroke-width="2" marker-end="url(#arrow)" />
+
+            <!-- ===== MAC LOOP DONE GATE ===== -->
+            <rect x="190" y="570" width="140" height="22" rx="3" fill="rgba(233,69,96,0.15)" stroke="#e94560"
+                stroke-width="1" />
+            <text x="260" y="585" text-anchor="middle" fill="#e94560" font-size="8" font-weight="600">▼ MAC loop
+                complete (N_IN cycles)</text>
+
+            <!-- ===== RIGHT SHIFTER ===== -->
+            <rect x="185" y="605" width="150" height="40" rx="6" fill="#3d2200" stroke="#e07b00" stroke-width="1.5" />
+            <text x="260" y="622" text-anchor="middle" fill="#e07b00" font-size="11" font-weight="600">>>> 14</text>
+            <text x="260" y="637" text-anchor="middle" fill="#7a8499" font-size="8">Arithmetic Right Shift</text>
+
+            <!-- Shift output -->
+            <line x1="260" y1="645" x2="260" y2="680" stroke="#e07b00" stroke-width="2" marker-end="url(#arrow)" />
+            <text x="280" y="668" fill="#e07b00" font-size="8">shifted [63:0]</text>
+            <text x="280" y="680" fill="#7a8499" font-size="7">Q2.28 → Q1.14</text>
+
+            <!-- ===== BIAS ROM (right side) ===== -->
+            <rect x="530" y="680" width="150" height="60" rx="6" fill="#1a3d2e" stroke="#39ff14" stroke-width="1.5" />
+            <text x="605" y="703" text-anchor="middle" fill="#39ff14" font-size="11" font-weight="600">Bias ROM</text>
+            <text x="605" y="720" text-anchor="middle" fill="#7a8499" font-size="9">Depth = N_OUT</text>
+            <text x="605" y="733" text-anchor="middle" fill="#f5a623" font-size="8">addr = neuron_idx</text>
+
+            <!-- Bias sign extend -->
+            <rect x="400" y="700" width="100" height="25" rx="3" fill="#2a1a00" stroke="#e07b00" stroke-width="1" />
+            <text x="450" y="717" text-anchor="middle" fill="#e07b00" font-size="8">Sign Ext 16→64</text>
+            <line x1="530" y1="710" x2="500" y2="710" stroke="#39ff14" stroke-width="1.5" marker-end="url(#arrow)" />
+
+            <!-- ===== BIAS ADDER ===== -->
+            <circle cx="260" cy="710" r="25" fill="#3d2200" stroke="#e07b00" stroke-width="2" />
+            <text x="260" y="715" text-anchor="middle" fill="#e07b00" font-size="18" font-weight="700">+</text>
+            <text x="225" y="705" text-anchor="end" fill="#7a8499" font-size="8">Bias</text>
+            <text x="225" y="717" text-anchor="end" fill="#7a8499" font-size="8">Adder</text>
+
+            <!-- Bias to adder -->
+            <line x1="400" y1="712" x2="285" y2="712" stroke="#e07b00" stroke-width="1.5" marker-end="url(#arrow)" />
+
+            <!-- Bias adder output -->
+            <line x1="260" y1="735" x2="260" y2="770" stroke="#e07b00" stroke-width="2" marker-end="url(#arrow)" />
+            <text x="280" y="758" fill="#e07b00" font-size="8">biased [63:0]</text>
+
+            <!-- ===== RELU / LINEAR ===== -->
+            <rect x="195" y="770" width="130" height="45" rx="6" fill="#1a2a5f" stroke="#3b82f6" stroke-width="2" />
+            <text x="260" y="790" text-anchor="middle" fill="#3b82f6" font-size="11" font-weight="600">ReLU /
+                Linear</text>
+            <text x="260" y="805" text-anchor="middle" fill="#7a8499" font-size="8">if neg & relu → 0</text>
+
+            <!-- use_relu control -->
+            <line x1="325" y1="790" x2="370" y2="790" stroke="#f5a623" stroke-width="1" stroke-dasharray="4,3" />
+            <text x="375" y="788" fill="#f5a623" font-size="8">use_relu</text>
+            <text x="375" y="800" fill="#7a8499" font-size="7">1=Hidden, 0=Output</text>
+
+            <!-- ReLU output -->
+            <line x1="260" y1="815" x2="260" y2="845" stroke="#3b82f6" stroke-width="2" marker-end="url(#arrow)" />
+
+            <!-- ===== SATURATE ===== -->
+            <rect x="195" y="845" width="130" height="35" rx="6" fill="#3d1010" stroke="#dc2626" stroke-width="1.5" />
+            <text x="260" y="862" text-anchor="middle" fill="#dc2626" font-size="10" font-weight="600">Saturate
+                16b</text>
+            <text x="260" y="875" text-anchor="middle" fill="#7a8499" font-size="7">clamp [-32768, +32767]</text>
+
+            <!-- Final output -->
+            <line x1="260" y1="880" x2="260" y2="910" stroke="#39ff14" stroke-width="2.5" marker-end="url(#arrow)" />
+            <text x="280" y="905" fill="#39ff14" font-size="10" font-weight="600">neuron_out [15:0]</text>
+
+            <!-- ===== CONTROL BLOCK (bottom left) ===== -->
+            <rect x="30" y="830" width="140" height="70" rx="6" fill="#2a1040" stroke="#a855f7" stroke-width="1.5" />
+            <text x="100" y="852" text-anchor="middle" fill="#a855f7" font-size="10" font-weight="600">Sequencer</text>
+            <text x="100" y="868" text-anchor="middle" fill="#7a8499" font-size="8">input_idx counter</text>
+            <text x="100" y="882" text-anchor="middle" fill="#7a8499" font-size="8">neuron_idx counter</text>
+            <text x="100" y="896" text-anchor="middle" fill="#7a8499" font-size="8">done signal</text>
+
+            <!-- ===== STAGE LABELS (right margin) ===== -->
+            <text x="770" y="260" text-anchor="end" fill="rgba(168,85,247,0.5)" font-size="9" font-weight="600">STAGE
+                1</text>
+            <text x="770" y="275" text-anchor="end" fill="rgba(168,85,247,0.3)" font-size="8">MULTIPLY</text>
+
+            <text x="770" y="430" text-anchor="end" fill="rgba(168,85,247,0.5)" font-size="9" font-weight="600">STAGE
+                2</text>
+            <text x="770" y="445" text-anchor="end" fill="rgba(168,85,247,0.3)" font-size="8">ACCUMULATE</text>
+            <text x="770" y="458" text-anchor="end" fill="rgba(168,85,247,0.3)" font-size="8">(N_IN cycles)</text>
+
+            <text x="770" y="620" text-anchor="end" fill="rgba(168,85,247,0.5)" font-size="9" font-weight="600">STAGE
+                3</text>
+            <text x="770" y="635" text-anchor="end" fill="rgba(168,85,247,0.3)" font-size="8">RESCALE</text>
+
+            <text x="770" y="710" text-anchor="end" fill="rgba(168,85,247,0.5)" font-size="9" font-weight="600">STAGE
+                4</text>
+            <text x="770" y="725" text-anchor="end" fill="rgba(168,85,247,0.3)" font-size="8">ADD BIAS</text>
+
+            <text x="770" y="790" text-anchor="end" fill="rgba(168,85,247,0.5)" font-size="9" font-weight="600">STAGE
+                5</text>
+            <text x="770" y="805" text-anchor="end" fill="rgba(168,85,247,0.3)" font-size="8">ACTIVATION</text>
+
+            <text x="770" y="860" text-anchor="end" fill="rgba(168,85,247,0.5)" font-size="9" font-weight="600">STAGE
+                6</text>
+            <text x="770" y="875" text-anchor="end" fill="rgba(168,85,247,0.3)" font-size="8">SATURATE</text>
+        </svg>
+
+        <div class="note-box">
+            <strong>⚠️ Critical Computation Order (per C++ golden reference):</strong><br>
+            1. <span class="hl">acc = 0</span> (clear accumulator)<br>
+            2. <span class="hl">FOR i = 0 to N_INPUTS-1:</span> acc += input[i] × weight[i×N_OUT + neuron_idx] &nbsp;
+            (MAC loop)<br>
+            3. <span class="hl">acc = acc >>> 14</span> &nbsp; (arithmetic right shift, Q2.28 → Q1.14)<br>
+            4. <span class="hl">acc += sign_extend(bias[neuron_idx])</span> &nbsp; <span class="warn">BIAS AFTER
+                SHIFT!</span><br>
+            5. <span class="hl">if (use_relu && acc &lt; 0) acc = 0</span><br>
+            6. <span class="hl">saturate(acc, -32768, +32767)</span> → neuron_out[15:0]
+        </div>
+    </div>
+
+    <!-- ============================================ -->
+    <!-- SECTION 2: DENSE LAYER ARCHITECTURE          -->
+    <!-- ============================================ -->
+    <div class="diagram-section">
+        <h2>② Dense Layer Architecture (Time-Multiplexed)</h2>
+        <p style="color:var(--dim);font-size:0.78rem;margin-bottom:1rem;">A single Neuron Compute Engine is reused for
+            all N_OUT neurons sequentially. Outputs are stored in a register bank.</p>
+
+        <svg viewBox="0 0 800 580" width="800" height="580" xmlns="http://www.w3.org/2000/svg">
+            <rect width="800" height="580" fill="var(--bg)" rx="12" />
+            <rect width="800" height="580" fill="url(#grid)" rx="12" />
+
+            <text x="400" y="28" text-anchor="middle" fill="#a855f7" font-size="14" font-weight="600"
+                letter-spacing="2">DENSE LAYER — TIME-MULTIPLEXED ARCHITECTURE</text>
+
+            <!-- Input Register Bank -->
+            <rect x="30" y="60" width="140" height="120" rx="6" fill="#1e3a5f" stroke="#00d4ff" stroke-width="1.5" />
+            <text x="100" y="85" text-anchor="middle" fill="#00d4ff" font-size="11" font-weight="600">Input
+                Register</text>
+            <text x="100" y="100" text-anchor="middle" fill="#00d4ff" font-size="10">Bank</text>
+            <text x="100" y="120" text-anchor="middle" fill="#7a8499" font-size="9">input[0] [15:0]</text>
+            <text x="100" y="133" text-anchor="middle" fill="#7a8499" font-size="9">input[1] [15:0]</text>
+            <text x="100" y="146" text-anchor="middle" fill="#7a8499" font-size="9"> ...</text>
+            <text x="100" y="159" text-anchor="middle" fill="#7a8499" font-size="9">input[N_IN-1]</text>
+
+            <!-- From input bank to Input MUX -->
+            <line x1="170" y1="120" x2="220" y2="120" stroke="#00d4ff" stroke-width="2" marker-end="url(#arrow)" />
+            <text x="195" y="112" fill="#00d4ff" font-size="8">N_IN × 16b</text>
+
+            <!-- Input MUX -->
+            <polygon points="220,90 280,110 280,130 220,150" fill="#1e3a5f" stroke="#00d4ff" stroke-width="1.5" />
+            <text x="250" y="124" text-anchor="middle" fill="#00d4ff" font-size="9">MUX</text>
+
+            <!-- From MUX to Neuron Engine -->
+            <line x1="280" y1="120" x2="320" y2="120" stroke="#00d4ff" stroke-width="2" marker-end="url(#arrow)" />
+
+            <!-- ===== NEURON COMPUTE ENGINE (central box) ===== -->
+            <rect x="320" y="55" width="200" height="240" rx="10" fill="rgba(168,85,247,0.08)" stroke="#a855f7"
+                stroke-width="2" stroke-dasharray="6,3" />
+            <text x="420" y="78" text-anchor="middle" fill="#a855f7" font-size="12" font-weight="700">Neuron
+                Compute</text>
+            <text x="420" y="95" text-anchor="middle" fill="#a855f7" font-size="11">Engine</text>
+            <text x="420" y="115" text-anchor="middle" fill="#7a8499" font-size="9">(See Diagram ① above)</text>
+
+            <!-- Internal stages listed -->
+            <text x="340" y="140" fill="#e07b00" font-size="9">× Multiplier</text>
+            <text x="340" y="157" fill="#e07b00" font-size="9">+ MAC Adder</text>
+            <text x="340" y="174" fill="#e07b00" font-size="9">⊞ Accumulator [63:0]</text>
+            <text x="340" y="191" fill="#e07b00" font-size="9">▸ >>> 14 Shift</text>
+            <text x="340" y="208" fill="#e07b00" font-size="9">+ Bias Adder</text>
+            <text x="340" y="225" fill="#3b82f6" font-size="9">▸ ReLU / Linear</text>
+            <text x="340" y="242" fill="#dc2626" font-size="9">▸ Saturate 16b</text>
+
+            <!-- Signals into neuron engine -->
+            <text x="345" y="270" fill="#f5a623" font-size="8">input_idx ↑ &nbsp; neuron_idx ↑ &nbsp; acc_clear ↑</text>
+            <text x="345" y="282" fill="#f5a623" font-size="8">use_relu ↑ &nbsp; start ↑ &nbsp; → done ↓</text>
+
+            <!-- Weight ROM (top right) -->
+            <rect x="600" y="55" width="160" height="80" rx="6" fill="#1a3d2e" stroke="#39ff14" stroke-width="1.5" />
+            <text x="680" y="78" text-anchor="middle" fill="#39ff14" font-size="11" font-weight="600">Weight ROM</text>
+            <text x="680" y="95" text-anchor="middle" fill="#7a8499" font-size="9">N_IN × N_OUT entries</text>
+            <text x="680" y="110" text-anchor="middle" fill="#7a8499" font-size="9">16-bit Q1.14</text>
+
+            <!-- Bias ROM (right) -->
+            <rect x="600" y="155" width="160" height="60" rx="6" fill="#1a3d2e" stroke="#39ff14" stroke-width="1.5" />
+            <text x="680" y="178" text-anchor="middle" fill="#39ff14" font-size="11" font-weight="600">Bias ROM</text>
+            <text x="680" y="195" text-anchor="middle" fill="#7a8499" font-size="9">N_OUT entries</text>
+
+            <!-- ROM connections -->
+            <line x1="600" y1="95" x2="520" y2="95" stroke="#39ff14" stroke-width="1.5" marker-end="url(#arrow)" />
+            <line x1="600" y1="185" x2="520" y2="185" stroke="#39ff14" stroke-width="1.5" marker-end="url(#arrow)" />
+
+            <!-- Neuron output -->
+            <line x1="420" y1="295" x2="420" y2="340" stroke="#39ff14" stroke-width="2.5" marker-end="url(#arrow)" />
+            <text x="440" y="325" fill="#39ff14" font-size="9" font-weight="500">neuron_out [15:0]</text>
+
+            <!-- ===== OUTPUT REGISTER BANK ===== -->
+            <rect x="250" y="340" width="340" height="100" rx="8" fill="#1e3a5f" stroke="#00d4ff" stroke-width="1.5" />
+            <text x="420" y="365" text-anchor="middle" fill="#00d4ff" font-size="12" font-weight="600">Output Register
+                Bank</text>
+            <text x="420" y="383" text-anchor="middle" fill="#7a8499" font-size="9">N_OUT × 16-bit registers</text>
+
+            <!-- Individual registers drawn -->
+            <rect x="270" y="395" width="55" height="30" rx="3" fill="#0d1b2a" stroke="#00d4ff" stroke-width="1" />
+            <text x="297" y="414" text-anchor="middle" fill="#00d4ff" font-size="8">out[0]</text>
+
+            <rect x="335" y="395" width="55" height="30" rx="3" fill="#0d1b2a" stroke="#00d4ff" stroke-width="1" />
+            <text x="362" y="414" text-anchor="middle" fill="#00d4ff" font-size="8">out[1]</text>
+
+            <rect x="400" y="395" width="55" height="30" rx="3" fill="#0d1b2a" stroke="#00d4ff" stroke-width="1" />
+            <text x="427" y="414" text-anchor="middle" fill="#7a8499" font-size="8">...</text>
+
+            <rect x="465" y="395" width="70" height="30" rx="3" fill="#0d1b2a" stroke="#00d4ff" stroke-width="1" />
+            <text x="500" y="414" text-anchor="middle" fill="#00d4ff" font-size="8">out[N-1]</text>
+
+            <!-- Write enable from sequencer -->
+            <text x="260" y="435" fill="#f5a623" font-size="8">wr_en: neuron_idx selects which register to write</text>
+
+            <!-- Output bus -->
+            <line x1="420" y1="440" x2="420" y2="475" stroke="#39ff14" stroke-width="2.5" marker-end="url(#arrow)" />
+            <text x="440" y="468" fill="#39ff14" font-size="10" font-weight="600">layer_out [N_OUT × 16b]</text>
+
+            <!-- ===== LAYER SEQUENCER (bottom) ===== -->
+            <rect x="100" y="490" width="600" height="70" rx="8" fill="#2a1040" stroke="#a855f7" stroke-width="1.5" />
+            <text x="400" y="515" text-anchor="middle" fill="#a855f7" font-size="12" font-weight="600">Layer Sequencer /
+                Controller</text>
+            <text x="400" y="535" text-anchor="middle" fill="#7a8499" font-size="9">FOR neuron_idx = 0 to N_OUT-1:
+                &nbsp; FOR input_idx = 0 to N_IN-1: &nbsp; run MAC &nbsp; → &nbsp; store result &nbsp; → &nbsp; next
+                neuron</text>
+            <text x="400" y="550" text-anchor="middle" fill="#f5a623" font-size="9">Total cycles = N_OUT × (N_IN + 2
+                overhead) &nbsp; | &nbsp; Outputs: input_idx, neuron_idx, acc_clear, start, layer_done</text>
+
+            <!-- Sequencer connections (dashed) -->
+            <line x1="400" y1="490" x2="400" y2="460" stroke="#a855f7" stroke-width="1" stroke-dasharray="4,3" />
+            <line x1="250" y1="295" x2="250" y2="510" stroke="#a855f7" stroke-width="1" stroke-dasharray="4,3" />
+            <line x1="250" y1="510" x2="100" y2="510" stroke="#a855f7" stroke-width="1" />
+        </svg>
+
+        <div class="note-box">
+            <strong>Time-Multiplexing Strategy:</strong><br>
+            • One neuron engine computes <span class="hl">one neuron at a time</span>, cycling through all N_OUT
+            neurons<br>
+            • For each neuron: N_IN MAC cycles + 1 shift/bias/activation + 1 write = <span class="hl">N_IN + 2
+                cycles</span><br>
+            • <strong>Layer 1:</strong> 32 neurons × (10+2) = <span class="hl">~384 cycles</span> — but can be
+            overlapped to ~12 per the existing spec if using parallel neurons<br>
+            • <strong>Alternative:</strong> Use <span class="hl">parallel neuron engines</span> (1 per output neuron)
+            for lower latency at higher area cost
+        </div>
+    </div>
+
+    <!-- ============================================ -->
+    <!-- SECTION 3: FULL 3-LAYER SYSTEM               -->
+    <!-- ============================================ -->
+    <div class="diagram-section">
+        <h2>③ Complete 3-Layer Neural Network System</h2>
+
+        <svg viewBox="0 0 800 700" width="800" height="700" xmlns="http://www.w3.org/2000/svg">
+            <rect width="800" height="700" fill="var(--bg)" rx="12" />
+            <rect width="800" height="700" fill="url(#grid)" rx="12" />
+            <text x="400" y="28" text-anchor="middle" fill="#a855f7" font-size="14" font-weight="600"
+                letter-spacing="2">3-LAYER NEURAL NETWORK — FULL SYSTEM</text>
+
+            <!-- ===== SCALED INPUTS (top) ===== -->
+            <rect x="280" y="45" width="240" height="45" rx="6" fill="#1e3a5f" stroke="#00d4ff" stroke-width="1.5" />
+            <text x="400" y="65" text-anchor="middle" fill="#00d4ff" font-size="11" font-weight="600">Scaled Inputs
+                (from Input Interface)</text>
+            <text x="400" y="80" text-anchor="middle" fill="#7a8499" font-size="9">10 × 16-bit Q1.14 values</text>
+
+            <line x1="400" y1="90" x2="400" y2="120" stroke="#00d4ff" stroke-width="2" marker-end="url(#arrow)" />
+            <text x="420" y="110" fill="#00d4ff" font-size="8">10 × 16b</text>
+
+            <!-- ===== LAYER 1 ===== -->
+            <rect x="80" y="120" width="640" height="150" rx="10" fill="rgba(168,85,247,0.06)" stroke="#a855f7"
+                stroke-width="2" />
+            <text x="400" y="142" text-anchor="middle" fill="#a855f7" font-size="13" font-weight="700">HIDDEN LAYER 1
+                (dense_3) — 10 → 32, ReLU</text>
+
+            <!-- Weight ROM L1 -->
+            <rect x="100" y="155" width="130" height="50" rx="5" fill="#1a3d2e" stroke="#39ff14" stroke-width="1" />
+            <text x="165" y="175" text-anchor="middle" fill="#39ff14" font-size="10" font-weight="600">L1 Weight
+                ROM</text>
+            <text x="165" y="190" text-anchor="middle" fill="#7a8499" font-size="8">320 × 16b (10×32)</text>
+
+            <!-- Bias ROM L1 -->
+            <rect x="100" y="215" width="130" height="35" rx="5" fill="#1a3d2e" stroke="#39ff14" stroke-width="1" />
+            <text x="165" y="237" text-anchor="middle" fill="#39ff14" font-size="10" font-weight="600">L1 Bias ROM
+                (32)</text>
+
+            <!-- Neuron Engine L1 -->
+            <rect x="300" y="155" width="200" height="50" rx="6" fill="rgba(224,123,0,0.12)" stroke="#e07b00"
+                stroke-width="1.5" />
+            <text x="400" y="175" text-anchor="middle" fill="#e07b00" font-size="11" font-weight="600">Neuron Compute
+                Engine</text>
+            <text x="400" y="190" text-anchor="middle" fill="#7a8499" font-size="8">× → + → acc → >>>14 → +bias → ReLU →
+                sat</text>
+
+            <!-- Register Bank L1 -->
+            <rect x="560" y="155" width="140" height="50" rx="5" fill="#1e3a5f" stroke="#00d4ff" stroke-width="1" />
+            <text x="630" y="175" text-anchor="middle" fill="#00d4ff" font-size="10" font-weight="600">Output Reg
+                Bank</text>
+            <text x="630" y="190" text-anchor="middle" fill="#7a8499" font-size="8">32 × 16b Q1.14</text>
+
+            <!-- Sequencer L1 -->
+            <rect x="300" y="215" width="200" height="35" rx="4" fill="#2a1040" stroke="#a855f7" stroke-width="1" />
+            <text x="400" y="237" text-anchor="middle" fill="#a855f7" font-size="9">L1 Sequencer (32 neurons × 10
+                inputs)</text>
+
+            <!-- connections inside L1 -->
+            <line x1="230" y1="180" x2="300" y2="180" stroke="#39ff14" stroke-width="1" marker-end="url(#arrow)" />
+            <line x1="230" y1="232" x2="300" y2="200" stroke="#39ff14" stroke-width="1" marker-end="url(#arrow)" />
+            <line x1="500" y1="180" x2="560" y2="180" stroke="#e07b00" stroke-width="1.5" marker-end="url(#arrow)" />
+
+            <!-- L1 to L2 connector -->
+            <line x1="400" y1="270" x2="400" y2="310" stroke="#00d4ff" stroke-width="2.5" marker-end="url(#arrow)" />
+            <rect x="340" y="280" width="120" height="20" rx="10" fill="rgba(0,212,255,0.1)"
+                stroke="rgba(0,212,255,0.3)" stroke-width="1" />
+            <text x="400" y="294" text-anchor="middle" fill="#00d4ff" font-size="8" font-weight="600">32 × 16b
+                Q1.14</text>
+
+            <!-- Pipeline register between layers -->
+            <rect x="355" y="295" width="90" height="16" rx="3" fill="#1e3a5f" stroke="#f5a623" stroke-width="1" />
+            <text x="400" y="306" text-anchor="middle" fill="#f5a623" font-size="7">Pipeline Reg</text>
+
+            <!-- ===== LAYER 2 ===== -->
+            <rect x="80" y="310" width="640" height="150" rx="10" fill="rgba(168,85,247,0.06)" stroke="#a855f7"
+                stroke-width="2" />
+            <text x="400" y="332" text-anchor="middle" fill="#a855f7" font-size="13" font-weight="700">HIDDEN LAYER 2
+                (dense_4) — 32 → 32, ReLU</text>
+
+            <!-- Weight ROM L2 -->
+            <rect x="100" y="345" width="130" height="50" rx="5" fill="#1a3d2e" stroke="#39ff14" stroke-width="1" />
+            <text x="165" y="365" text-anchor="middle" fill="#39ff14" font-size="10" font-weight="600">L2 Weight
+                ROM</text>
+            <text x="165" y="380" text-anchor="middle" fill="#7a8499" font-size="8">1024 × 16b (32×32)</text>
+
+            <!-- Bias ROM L2 -->
+            <rect x="100" y="405" width="130" height="35" rx="5" fill="#1a3d2e" stroke="#39ff14" stroke-width="1" />
+            <text x="165" y="427" text-anchor="middle" fill="#39ff14" font-size="10" font-weight="600">L2 Bias ROM
+                (32)</text>
+
+            <!-- Neuron Engine L2 -->
+            <rect x="300" y="345" width="200" height="50" rx="6" fill="rgba(224,123,0,0.12)" stroke="#e07b00"
+                stroke-width="1.5" />
+            <text x="400" y="365" text-anchor="middle" fill="#e07b00" font-size="11" font-weight="600">Neuron Compute
+                Engine</text>
+            <text x="400" y="380" text-anchor="middle" fill="#7a8499" font-size="8">× → + → acc → >>>14 → +bias → ReLU →
+                sat</text>
+
+            <!-- Register Bank L2 -->
+            <rect x="560" y="345" width="140" height="50" rx="5" fill="#1e3a5f" stroke="#00d4ff" stroke-width="1" />
+            <text x="630" y="365" text-anchor="middle" fill="#00d4ff" font-size="10" font-weight="600">Output Reg
+                Bank</text>
+            <text x="630" y="380" text-anchor="middle" fill="#7a8499" font-size="8">32 × 16b Q1.14</text>
+
+            <!-- Sequencer L2 -->
+            <rect x="300" y="405" width="200" height="35" rx="4" fill="#2a1040" stroke="#a855f7" stroke-width="1" />
+            <text x="400" y="427" text-anchor="middle" fill="#a855f7" font-size="9">L2 Sequencer (32 neurons × 32
+                inputs)</text>
+
+            <!-- connections inside L2 -->
+            <line x1="230" y1="370" x2="300" y2="370" stroke="#39ff14" stroke-width="1" marker-end="url(#arrow)" />
+            <line x1="230" y1="422" x2="300" y2="390" stroke="#39ff14" stroke-width="1" marker-end="url(#arrow)" />
+            <line x1="500" y1="370" x2="560" y2="370" stroke="#e07b00" stroke-width="1.5" marker-end="url(#arrow)" />
+
+            <!-- L2 to L3 connector -->
+            <line x1="400" y1="460" x2="400" y2="500" stroke="#00d4ff" stroke-width="2.5" marker-end="url(#arrow)" />
+            <rect x="340" y="470" width="120" height="20" rx="10" fill="rgba(0,212,255,0.1)"
+                stroke="rgba(0,212,255,0.3)" stroke-width="1" />
+            <text x="400" y="484" text-anchor="middle" fill="#00d4ff" font-size="8" font-weight="600">32 × 16b
+                Q1.14</text>
+
+            <rect x="355" y="485" width="90" height="16" rx="3" fill="#1e3a5f" stroke="#f5a623" stroke-width="1" />
+            <text x="400" y="496" text-anchor="middle" fill="#f5a623" font-size="7">Pipeline Reg</text>
+
+            <!-- ===== LAYER 3 ===== -->
+            <rect x="80" y="500" width="640" height="150" rx="10" fill="rgba(0,212,255,0.05)" stroke="#00d4ff"
+                stroke-width="2" />
+            <text x="400" y="522" text-anchor="middle" fill="#00d4ff" font-size="13" font-weight="700">OUTPUT LAYER
+                (dense_5) — 32 → 2, Linear (NO ReLU)</text>
+
+            <!-- Weight ROM L3 -->
+            <rect x="100" y="535" width="130" height="50" rx="5" fill="#1a3d2e" stroke="#39ff14" stroke-width="1" />
+            <text x="165" y="555" text-anchor="middle" fill="#39ff14" font-size="10" font-weight="600">L3 Weight
+                ROM</text>
+            <text x="165" y="570" text-anchor="middle" fill="#7a8499" font-size="8">64 × 16b (32×2)</text>
+
+            <!-- Bias ROM L3 -->
+            <rect x="100" y="595" width="130" height="35" rx="5" fill="#1a3d2e" stroke="#39ff14" stroke-width="1" />
+            <text x="165" y="617" text-anchor="middle" fill="#39ff14" font-size="10" font-weight="600">L3 Bias ROM
+                (2)</text>
+
+            <!-- Neuron Engine L3 -->
+            <rect x="300" y="535" width="200" height="50" rx="6" fill="rgba(224,123,0,0.12)" stroke="#e07b00"
+                stroke-width="1.5" />
+            <text x="400" y="555" text-anchor="middle" fill="#e07b00" font-size="11" font-weight="600">Neuron Compute
+                Engine</text>
+            <text x="400" y="570" text-anchor="middle" fill="#e94560" font-size="8" font-weight="600">× → + → acc →
+                >>>14 → +bias → LINEAR → sat</text>
+
+            <!-- Output Registers L3 -->
+            <rect x="560" y="535" width="140" height="50" rx="5" fill="#0d2820" stroke="#39ff14" stroke-width="1.5" />
+            <text x="630" y="555" text-anchor="middle" fill="#39ff14" font-size="10" font-weight="600">Output
+                Registers</text>
+            <text x="630" y="570" text-anchor="middle" fill="#39ff14" font-size="9">I_out | Q_out</text>
+
+            <!-- Sequencer L3 -->
+            <rect x="300" y="595" width="200" height="35" rx="4" fill="#2a1040" stroke="#a855f7" stroke-width="1" />
+            <text x="400" y="617" text-anchor="middle" fill="#a855f7" font-size="9">L3 Sequencer (2 neurons × 32
+                inputs)</text>
+
+            <!-- connections inside L3 -->
+            <line x1="230" y1="560" x2="300" y2="560" stroke="#39ff14" stroke-width="1" marker-end="url(#arrow)" />
+            <line x1="230" y1="612" x2="300" y2="580" stroke="#39ff14" stroke-width="1" marker-end="url(#arrow)" />
+            <line x1="500" y1="560" x2="560" y2="560" stroke="#e07b00" stroke-width="1.5" marker-end="url(#arrow)" />
+
+            <!-- Final output -->
+            <line x1="630" y1="585" x2="630" y2="620" stroke="#39ff14" stroke-width="1.5" />
+            <line x1="630" y1="620" x2="400" y2="660" stroke="#39ff14" stroke-width="2.5" marker-end="url(#arrow)" />
+
+            <rect x="300" y="660" width="200" height="30" rx="6" fill="#0d2820" stroke="#39ff14" stroke-width="2" />
+            <text x="400" y="680" text-anchor="middle" fill="#39ff14" font-size="11" font-weight="700">I_out [15:0]
+                &nbsp; Q_out [15:0]</text>
+
+            <!-- Layer cycle annotations -->
+            <text x="740" y="200" text-anchor="end" fill="rgba(168,85,247,0.6)" font-size="10" font-weight="600">12
+                cycles</text>
+            <text x="740" y="215" text-anchor="end" fill="rgba(168,85,247,0.3)" font-size="8">(10 MAC + 2)</text>
+
+            <text x="740" y="390" text-anchor="end" fill="rgba(168,85,247,0.6)" font-size="10" font-weight="600">34
+                cycles</text>
+            <text x="740" y="405" text-anchor="end" fill="rgba(168,85,247,0.3)" font-size="8">(32 MAC + 2)</text>
+
+            <text x="740" y="580" text-anchor="end" fill="rgba(0,212,255,0.6)" font-size="10" font-weight="600">34
+                cycles</text>
+            <text x="740" y="595" text-anchor="end" fill="rgba(0,212,255,0.3)" font-size="8">(32 MAC + 2)</text>
+
+            <!-- "IDENTICAL" annotation between L1 and L2 -->
+            <text x="50" y="285" fill="rgba(245,166,35,0.5)" font-size="8" transform="rotate(-90,50,285)">SAME ENGINE,
+                DIFFERENT PARAMS</text>
+        </svg>
+
+        <div class="note-box">
+            <strong>Key Design Decisions:</strong><br>
+            • All 3 layers use the <span class="hl">same Neuron Compute Engine</span> design — only parameters differ
+            (N_IN, N_OUT, use_relu)<br>
+            • <span class="warn">Layer 3 has NO ReLU</span> — the use_relu signal is tied LOW for the output layer<br>
+            • Each layer has its own <span class="hl">Weight ROM + Bias ROM + Sequencer + Output Register
+                Bank</span><br>
+            • Pipeline registers between layers hold outputs while the next layer computes<br>
+            • <strong>Total latency:</strong> 1(shift) + 1(scale) + 12(L1) + 1(wait) + 34(L2) + 1(wait) + 34(L3) +
+            1(output) = <span class="hl">85 cycles</span>
+        </div>
+    </div>
+
+    <!-- ============================================ -->
+    <!-- SECTION 4: FSM STATE MACHINE VIEW             -->
+    <!-- ============================================ -->
+    <div class="diagram-section">
+        <h2>④ FSM Controller — State Machine View</h2>
+        <p style="color:var(--dim);font-size:0.78rem;margin-bottom:1rem;">The master FSM orchestrates the entire
+            equalizer. Each state drives specific control signals to the datapath.</p>
+
+        <svg viewBox="0 0 800 520" width="800" height="520" xmlns="http://www.w3.org/2000/svg">
+            <rect width="800" height="520" fill="var(--bg)" rx="12" />
+            <rect width="800" height="520" fill="url(#grid)" rx="12" />
+            <text x="400" y="28" text-anchor="middle" fill="#f5a623" font-size="14" font-weight="600"
+                letter-spacing="2">EQUALIZER FSM — STATE TRANSITIONS</text>
+
+            <!-- IDLE state -->
+            <circle cx="100" cy="100" r="38" fill="#1a120a" stroke="#f5a623" stroke-width="2" />
+            <text x="100" y="97" text-anchor="middle" fill="#f5a623" font-size="10" font-weight="700">IDLE</text>
+            <text x="100" y="112" text-anchor="middle" fill="#7a8499" font-size="7">wait</text>
+            <!-- self-loop on IDLE -->
+            <path d="M 62 90 C 40 60 40 130 62 110" fill="none" stroke="#7a8499" stroke-width="1"
+                stroke-dasharray="3,2" />
+            <text x="30" y="100" fill="#7a8499" font-size="7">!valid</text>
+
+            <!-- Arrow IDLE → SHIFT -->
+            <line x1="138" y1="100" x2="195" y2="100" stroke="#f5a623" stroke-width="1.5"
+                marker-end="url(#arrow-gold)" />
+            <text x="167" y="92" fill="#f5a623" font-size="7">symbol_valid</text>
+
+            <!-- SHIFT_WINDOW -->
+            <rect x="198" y="72" width="100" height="56" rx="8" fill="#1a120a" stroke="#f5a623" stroke-width="2" />
+            <text x="248" y="95" text-anchor="middle" fill="#f5a623" font-size="9" font-weight="600">SHIFT</text>
+            <text x="248" y="110" text-anchor="middle" fill="#f5a623" font-size="9" font-weight="600">WINDOW</text>
+            <text x="248" y="124" text-anchor="middle" fill="#7a8499" font-size="7">1 cycle</text>
+
+            <!-- Arrow SHIFT → SCALE -->
+            <line x1="298" y1="100" x2="355" y2="100" stroke="#f5a623" stroke-width="1.5"
+                marker-end="url(#arrow-gold)" />
+
+            <!-- SCALE_INPUT -->
+            <rect x="358" y="72" width="100" height="56" rx="8" fill="#1a120a" stroke="#f5a623" stroke-width="2" />
+            <text x="408" y="95" text-anchor="middle" fill="#f5a623" font-size="9" font-weight="600">SCALE</text>
+            <text x="408" y="110" text-anchor="middle" fill="#f5a623" font-size="9" font-weight="600">INPUT</text>
+            <text x="408" y="124" text-anchor="middle" fill="#7a8499" font-size="7">1 cyc (÷5)</text>
+
+            <!-- Arrow SCALE → COMPUTE_L1 -->
+            <line x1="458" y1="100" x2="515" y2="100" stroke="#f5a623" stroke-width="1.5"
+                marker-end="url(#arrow-gold)" />
+
+            <!-- COMPUTE_L1 -->
+            <rect x="518" y="65" width="115" height="70" rx="8" fill="#2a1040" stroke="#a855f7" stroke-width="2" />
+            <text x="575" y="90" text-anchor="middle" fill="#a855f7" font-size="10" font-weight="700">COMPUTE</text>
+            <text x="575" y="106" text-anchor="middle" fill="#a855f7" font-size="10" font-weight="700">L1</text>
+            <text x="575" y="122" text-anchor="middle" fill="#7a8499" font-size="8">10→32 ReLU</text>
+            <text x="575" y="133" text-anchor="middle" fill="#e07b00" font-size="7">12 cycles</text>
+
+            <!-- Arrow L1 → WAIT_L1 -->
+            <line x1="575" y1="135" x2="575" y2="190" stroke="#a855f7" stroke-width="1.5" marker-end="url(#arrow)" />
+            <text x="590" y="170" fill="#a855f7" font-size="7">mac_cnt==10</text>
+
+            <!-- WAIT_L1 -->
+            <rect x="528" y="195" width="95" height="40" rx="6" fill="#1e3a5f" stroke="#00d4ff" stroke-width="1.5" />
+            <text x="575" y="213" text-anchor="middle" fill="#00d4ff" font-size="9" font-weight="600">WAIT_L1</text>
+            <text x="575" y="228" text-anchor="middle" fill="#7a8499" font-size="7">1 cyc (latch regs)</text>
+
+            <!-- Arrow WAIT_L1 → COMPUTE_L2 -->
+            <line x1="528" y1="215" x2="420" y2="265" stroke="#00d4ff" stroke-width="1.5" marker-end="url(#arrow)" />
+
+            <!-- COMPUTE_L2 -->
+            <rect x="298" y="255" width="115" height="70" rx="8" fill="#2a1040" stroke="#a855f7" stroke-width="2" />
+            <text x="355" y="280" text-anchor="middle" fill="#a855f7" font-size="10" font-weight="700">COMPUTE</text>
+            <text x="355" y="296" text-anchor="middle" fill="#a855f7" font-size="10" font-weight="700">L2</text>
+            <text x="355" y="312" text-anchor="middle" fill="#7a8499" font-size="8">32→32 ReLU</text>
+            <text x="355" y="323" text-anchor="middle" fill="#e07b00" font-size="7">34 cycles</text>
+
+            <!-- Arrow L2 → WAIT_L2 -->
+            <line x1="355" y1="325" x2="355" y2="370" stroke="#a855f7" stroke-width="1.5" marker-end="url(#arrow)" />
+            <text x="370" y="355" fill="#a855f7" font-size="7">mac_cnt==32</text>
+
+            <!-- WAIT_L2 -->
+            <rect x="308" y="375" width="95" height="40" rx="6" fill="#1e3a5f" stroke="#00d4ff" stroke-width="1.5" />
+            <text x="355" y="393" text-anchor="middle" fill="#00d4ff" font-size="9" font-weight="600">WAIT_L2</text>
+            <text x="355" y="408" text-anchor="middle" fill="#7a8499" font-size="7">1 cyc (latch regs)</text>
+
+            <!-- Arrow WAIT_L2 → COMPUTE_L3 -->
+            <line x1="403" y1="395" x2="490" y2="395" stroke="#00d4ff" stroke-width="1.5" marker-end="url(#arrow)" />
+
+            <!-- COMPUTE_L3 -->
+            <rect x="493" y="360" width="115" height="70" rx="8" fill="#0f2a50" stroke="#00d4ff" stroke-width="2" />
+            <text x="550" y="385" text-anchor="middle" fill="#00d4ff" font-size="10" font-weight="700">COMPUTE</text>
+            <text x="550" y="401" text-anchor="middle" fill="#00d4ff" font-size="10" font-weight="700">L3</text>
+            <text x="550" y="417" text-anchor="middle" fill="#7a8499" font-size="8">32→2 Linear</text>
+            <text x="550" y="428" text-anchor="middle" fill="#e07b00" font-size="7">34 cycles</text>
+
+            <!-- Arrow L3 → OUTPUT_VALID -->
+            <line x1="550" y1="430" x2="550" y2="460" stroke="#00d4ff" stroke-width="1.5" marker-end="url(#arrow)" />
+
+            <!-- OUTPUT_VALID -->
+            <rect x="480" y="462" width="140" height="40" rx="8" fill="#0d2820" stroke="#39ff14" stroke-width="2" />
+            <text x="550" y="480" text-anchor="middle" fill="#39ff14" font-size="10" font-weight="700">OUTPUT_VALID
+            </text>
+            <text x="550" y="496" text-anchor="middle" fill="#7a8499" font-size="7">1 cyc (valid_out pulse)</text>
+
+            <!-- Arrow OUTPUT → IDLE (loop back) -->
+            <line x1="480" y1="482" x2="100" y2="482" stroke="#39ff14" stroke-width="1.5" stroke-dasharray="6,3" />
+            <line x1="100" y1="482" x2="100" y2="138" stroke="#39ff14" stroke-width="1.5" stroke-dasharray="6,3"
+                marker-end="url(#arrow)" />
+            <text x="290" y="498" text-anchor="middle" fill="#39ff14" font-size="8">→ back to IDLE (total: 85
+                cycles)</text>
+
+            <!-- Control signals box -->
+            <rect x="30" y="260" width="230" height="170" rx="8" fill="rgba(245,166,35,0.06)" stroke="#f5a623"
+                stroke-width="1" />
+            <text x="145" y="282" text-anchor="middle" fill="#f5a623" font-size="10" font-weight="600">CONTROL OUTPUTS
+            </text>
+            <text x="45" y="302" fill="#7a8499" font-size="8">• window_shift_en</text>
+            <text x="45" y="318" fill="#7a8499" font-size="8">• scale_en</text>
+            <text x="45" y="334" fill="#7a8499" font-size="8">• layer_en (which layer active)</text>
+            <text x="45" y="350" fill="#7a8499" font-size="8">• acc_clear (start of each neuron)</text>
+            <text x="45" y="366" fill="#7a8499" font-size="8">• input_idx, neuron_idx counters</text>
+            <text x="45" y="382" fill="#7a8499" font-size="8">• w_addr, b_addr (ROM addresses)</text>
+            <text x="45" y="398" fill="#7a8499" font-size="8">• valid_out (1-cycle pulse)</text>
+            <text x="45" y="414" fill="#e94560" font-size="8" font-weight="600">• use_relu = 1 (L1,L2), 0 (L3)</text>
+        </svg>
+    </div>
+
+    <!-- ============================================ -->
+    <!-- SECTION 5: DATA WIDTH PROPAGATION            -->
+    <!-- ============================================ -->
+    <div class="diagram-section">
+        <h2>⑤ Bit-Width Propagation Through Datapath</h2>
+        <p style="color:var(--dim);font-size:0.78rem;margin-bottom:1rem;">Shows how signal widths change at each stage
+            — critical for correctly sizing wires and registers in RTL.</p>
+
+        <svg viewBox="0 0 800 400" width="800" height="400" xmlns="http://www.w3.org/2000/svg">
+            <rect width="800" height="400" fill="var(--bg)" rx="12" />
+            <rect width="800" height="400" fill="url(#grid)" rx="12" />
+            <text x="400" y="28" text-anchor="middle" fill="#e07b00" font-size="14" font-weight="600"
+                letter-spacing="2">BIT-WIDTH MAP — SIGNAL SIZES AT EACH STAGE</text>
+
+            <!-- Stage boxes with widths -->
+            <!-- Input -->
+            <rect x="20" y="60" width="95" height="65" rx="6" fill="#1e3a5f" stroke="#00d4ff" stroke-width="1.5" />
+            <text x="67" y="82" text-anchor="middle" fill="#00d4ff" font-size="10" font-weight="600">Input</text>
+            <text x="67" y="97" text-anchor="middle" fill="#00d4ff" font-size="16" font-weight="700">16b</text>
+            <text x="67" y="115" text-anchor="middle" fill="#7a8499" font-size="7">Q1.14 signed</text>
+            <text x="67" y="140" text-anchor="middle" fill="#7a8499" font-size="7">[15:0]</text>
+
+            <!-- Arrow -->
+            <line x1="115" y1="92" x2="140" y2="92" stroke="#e07b00" stroke-width="2" marker-end="url(#arrow)" />
+
+            <!-- Weight -->
+            <rect x="143" y="60" width="80" height="65" rx="6" fill="#1a3d2e" stroke="#39ff14" stroke-width="1.5" />
+            <text x="183" y="82" text-anchor="middle" fill="#39ff14" font-size="10" font-weight="600">Weight</text>
+            <text x="183" y="97" text-anchor="middle" fill="#39ff14" font-size="16" font-weight="700">16b</text>
+            <text x="183" y="115" text-anchor="middle" fill="#7a8499" font-size="7">Q1.14 signed</text>
+            <text x="183" y="140" text-anchor="middle" fill="#7a8499" font-size="7">[15:0]</text>
+
+            <!-- Arrow -->
+            <line x1="223" y1="92" x2="248" y2="92" stroke="#e07b00" stroke-width="2" marker-end="url(#arrow)" />
+
+            <!-- Product (Multiply) -->
+            <rect x="251" y="50" width="90" height="80" rx="6" fill="#3d2200" stroke="#e07b00" stroke-width="2" />
+            <text x="296" y="72" text-anchor="middle" fill="#e07b00" font-size="10" font-weight="600">Product</text>
+            <text x="296" y="92" text-anchor="middle" fill="#e07b00" font-size="20" font-weight="700">32b</text>
+            <text x="296" y="110" text-anchor="middle" fill="#7a8499" font-size="7">Q2.28</text>
+            <text x="296" y="125" text-anchor="middle" fill="#7a8499" font-size="7">[31:0]</text>
+
+            <!-- Arrow -->
+            <line x1="341" y1="92" x2="366" y2="92" stroke="#e07b00" stroke-width="2" marker-end="url(#arrow)" />
+            <text x="354" y="84" fill="#7a8499" font-size="7">sign</text>
+            <text x="354" y="74" fill="#7a8499" font-size="7">ext</text>
+
+            <!-- Accumulator -->
+            <rect x="369" y="45" width="100" height="90" rx="6" fill="#1e3a5f" stroke="#00d4ff" stroke-width="2" />
+            <text x="419" y="67" text-anchor="middle" fill="#00d4ff" font-size="10" font-weight="600">Accum</text>
+            <text x="419" y="92" text-anchor="middle" fill="#00d4ff" font-size="22" font-weight="700">64b</text>
+            <text x="419" y="112" text-anchor="middle" fill="#7a8499" font-size="7">prevents overflow</text>
+            <text x="419" y="127" text-anchor="middle" fill="#7a8499" font-size="7">[63:0] signed</text>
+
+            <!-- Arrow down to shift -->
+            <line x1="419" y1="135" x2="419" y2="170" stroke="#e07b00" stroke-width="2" marker-end="url(#arrow)" />
+            <text x="440" y="157" fill="#e07b00" font-size="8" font-weight="600">>>> 14</text>
+
+            <!-- Shifted -->
+            <rect x="369" y="175" width="100" height="65" rx="6" fill="#3d2200" stroke="#e07b00" stroke-width="1.5" />
+            <text x="419" y="197" text-anchor="middle" fill="#e07b00" font-size="10" font-weight="600">Shifted</text>
+            <text x="419" y="217" text-anchor="middle" fill="#e07b00" font-size="16" font-weight="700">64b</text>
+            <text x="419" y="232" text-anchor="middle" fill="#7a8499" font-size="7">Q1.14 (in 64b)</text>
+
+            <!-- Arrow right to bias add -->
+            <line x1="469" y1="208" x2="505" y2="208" stroke="#e07b00" stroke-width="2" marker-end="url(#arrow)" />
+            <text x="487" y="200" fill="#7a8499" font-size="7">+ bias</text>
+
+            <!-- After bias (still 64b) -->
+            <rect x="508" y="175" width="80" height="65" rx="6" fill="#3d2200" stroke="#e07b00" stroke-width="1.5" />
+            <text x="548" y="197" text-anchor="middle" fill="#e07b00" font-size="9" font-weight="600">+ Bias</text>
+            <text x="548" y="217" text-anchor="middle" fill="#e07b00" font-size="16" font-weight="700">64b</text>
+            <text x="548" y="232" text-anchor="middle" fill="#7a8499" font-size="7">still 64-bit</text>
+
+            <!-- Arrow right to ReLU -->
+            <line x1="588" y1="208" x2="618" y2="208" stroke="#3b82f6" stroke-width="2" marker-end="url(#arrow)" />
+
+            <!-- ReLU -->
+            <rect x="621" y="180" width="70" height="55" rx="6" fill="#1a2a5f" stroke="#3b82f6" stroke-width="1.5" />
+            <text x="656" y="202" text-anchor="middle" fill="#3b82f6" font-size="9" font-weight="600">ReLU</text>
+            <text x="656" y="218" text-anchor="middle" fill="#3b82f6" font-size="14" font-weight="700">64b</text>
+            <text x="656" y="230" text-anchor="middle" fill="#7a8499" font-size="7">or bypass</text>
+
+            <!-- Arrow right to saturate -->
+            <line x1="691" y1="208" x2="718" y2="208" stroke="#dc2626" stroke-width="2" marker-end="url(#arrow-red)" />
+
+            <!-- Saturate output -->
+            <rect x="721" y="175" width="65" height="65" rx="6" fill="#3d1010" stroke="#dc2626" stroke-width="2" />
+            <text x="753" y="197" text-anchor="middle" fill="#dc2626" font-size="9" font-weight="600">SAT</text>
+            <text x="753" y="217" text-anchor="middle" fill="#39ff14" font-size="18" font-weight="700">16b</text>
+            <text x="753" y="232" text-anchor="middle" fill="#7a8499" font-size="7">Q1.14 out</text>
+
+            <!-- Width progression bar -->
+            <text x="400" y="280" text-anchor="middle" fill="#f5a623" font-size="11" font-weight="600">Width
+                Progression Summary</text>
+
+            <!-- Visual bar chart -->
+            <rect x="80" y="300" width="48" height="60" rx="3" fill="#00d4ff" opacity="0.3" />
+            <text x="104" y="370" text-anchor="middle" fill="#00d4ff" font-size="9" font-weight="600">16b</text>
+            <text x="104" y="383" text-anchor="middle" fill="#7a8499" font-size="7">input</text>
+
+            <rect x="148" y="300" width="48" height="60" rx="3" fill="#39ff14" opacity="0.3" />
+            <text x="172" y="370" text-anchor="middle" fill="#39ff14" font-size="9" font-weight="600">16b</text>
+            <text x="172" y="383" text-anchor="middle" fill="#7a8499" font-size="7">weight</text>
+
+            <rect x="216" y="270" width="48" height="90" rx="3" fill="#e07b00" opacity="0.3" />
+            <text x="240" y="370" text-anchor="middle" fill="#e07b00" font-size="9" font-weight="600">32b</text>
+            <text x="240" y="383" text-anchor="middle" fill="#7a8499" font-size="7">product</text>
+
+            <rect x="284" y="240" width="48" height="120" rx="3" fill="#00d4ff" opacity="0.4" />
+            <text x="308" y="370" text-anchor="middle" fill="#00d4ff" font-size="9" font-weight="600">64b</text>
+            <text x="308" y="383" text-anchor="middle" fill="#7a8499" font-size="7">accum</text>
+
+            <rect x="352" y="240" width="48" height="120" rx="3" fill="#e07b00" opacity="0.3" />
+            <text x="376" y="370" text-anchor="middle" fill="#e07b00" font-size="9" font-weight="600">64b</text>
+            <text x="376" y="383" text-anchor="middle" fill="#7a8499" font-size="7">shift</text>
+
+            <rect x="420" y="240" width="48" height="120" rx="3" fill="#e07b00" opacity="0.3" />
+            <text x="444" y="370" text-anchor="middle" fill="#e07b00" font-size="9" font-weight="600">64b</text>
+            <text x="444" y="383" text-anchor="middle" fill="#7a8499" font-size="7">+bias</text>
+
+            <rect x="488" y="240" width="48" height="120" rx="3" fill="#3b82f6" opacity="0.3" />
+            <text x="512" y="370" text-anchor="middle" fill="#3b82f6" font-size="9" font-weight="600">64b</text>
+            <text x="512" y="383" text-anchor="middle" fill="#7a8499" font-size="7">relu</text>
+
+            <rect x="556" y="300" width="48" height="60" rx="3" fill="#39ff14" opacity="0.4" />
+            <text x="580" y="370" text-anchor="middle" fill="#39ff14" font-size="9" font-weight="600">16b</text>
+            <text x="580" y="383" text-anchor="middle" fill="#7a8499" font-size="7">output</text>
+
+            <!-- Annotation -->
+            <text x="650" y="330" fill="#e94560" font-size="9" font-weight="600">64b → 16b</text>
+            <text x="650" y="345" fill="#7a8499" font-size="8">saturation clips</text>
+            <text x="650" y="358" fill="#7a8499" font-size="8">to 16-bit range</text>
+        </svg>
+    </div>
+
+    <!-- ============================================ -->
+    <!-- SECTION 6: WEIGHT ROM MEMORY MAP             -->
+    <!-- ============================================ -->
+    <div class="diagram-section">
+        <h2>⑥ Weight ROM Memory Layout (Row-Major Addressing)</h2>
+        <p style="color:var(--dim);font-size:0.78rem;margin-bottom:1rem;">How weights are stored and addressed in ROM.
+            The address formula: <span style="color:var(--cyan)">addr = input_idx × N_NEURONS + neuron_idx</span></p>
+
+        <svg viewBox="0 0 800 480" width="800" height="480" xmlns="http://www.w3.org/2000/svg">
+            <rect width="800" height="480" fill="var(--bg)" rx="12" />
+            <rect width="800" height="480" fill="url(#grid)" rx="12" />
+            <text x="400" y="28" text-anchor="middle" fill="#39ff14" font-size="14" font-weight="600"
+                letter-spacing="2">WEIGHT ROM — ROW-MAJOR MEMORY LAYOUT</text>
+
+            <!-- Layer 1 ROM visualization -->
+            <text x="30" y="60" fill="#a855f7" font-size="12" font-weight="600">Layer 1 Weight ROM (320 entries, 10
+                inputs × 32 neurons)</text>
+
+            <!-- Grid header - neuron indices -->
+            <text x="120" y="82" fill="#7a8499" font-size="8">neuron_idx →</text>
+            <text x="170" y="82" fill="#00d4ff" font-size="8">N0</text>
+            <text x="200" y="82" fill="#00d4ff" font-size="8">N1</text>
+            <text x="230" y="82" fill="#00d4ff" font-size="8">N2</text>
+            <text x="260" y="82" fill="#7a8499" font-size="8">...</text>
+            <text x="290" y="82" fill="#00d4ff" font-size="8">N31</text>
+
+            <!-- Row labels and cells -->
+            <text x="30" y="102" fill="#f5a623" font-size="8">input 0:</text>
+            <rect x="160" y="88" width="30" height="18" rx="2" fill="#1a3d2e" stroke="#39ff14" stroke-width="0.5" />
+            <text x="175" y="101" text-anchor="middle" fill="#39ff14" font-size="7">0</text>
+            <rect x="192" y="88" width="30" height="18" rx="2" fill="#1a3d2e" stroke="#39ff14" stroke-width="0.5" />
+            <text x="207" y="101" text-anchor="middle" fill="#39ff14" font-size="7">1</text>
+            <rect x="224" y="88" width="30" height="18" rx="2" fill="#1a3d2e" stroke="#39ff14" stroke-width="0.5" />
+            <text x="239" y="101" text-anchor="middle" fill="#39ff14" font-size="7">2</text>
+            <text x="262" y="101" fill="#7a8499" font-size="8">...</text>
+            <rect x="280" y="88" width="30" height="18" rx="2" fill="#1a3d2e" stroke="#39ff14" stroke-width="0.5" />
+            <text x="295" y="101" text-anchor="middle" fill="#39ff14" font-size="7">31</text>
+
+            <text x="30" y="122" fill="#f5a623" font-size="8">input 1:</text>
+            <rect x="160" y="108" width="30" height="18" rx="2" fill="#1a3d2e" stroke="#39ff14" stroke-width="0.5" />
+            <text x="175" y="121" text-anchor="middle" fill="#39ff14" font-size="7">32</text>
+            <rect x="192" y="108" width="30" height="18" rx="2" fill="#1a3d2e" stroke="#39ff14" stroke-width="0.5" />
+            <text x="207" y="121" text-anchor="middle" fill="#39ff14" font-size="7">33</text>
+            <rect x="224" y="108" width="30" height="18" rx="2" fill="#1a3d2e" stroke="#39ff14" stroke-width="0.5" />
+            <text x="239" y="121" text-anchor="middle" fill="#39ff14" font-size="7">34</text>
+            <text x="262" y="121" fill="#7a8499" font-size="8">...</text>
+            <rect x="280" y="108" width="30" height="18" rx="2" fill="#1a3d2e" stroke="#39ff14" stroke-width="0.5" />
+            <text x="295" y="121" text-anchor="middle" fill="#39ff14" font-size="7">63</text>
+
+            <text x="30" y="145" fill="#7a8499" font-size="8">⋮</text>
+
+            <text x="30" y="162" fill="#f5a623" font-size="8">input 9:</text>
+            <rect x="160" y="148" width="30" height="18" rx="2" fill="#1a3d2e" stroke="#39ff14" stroke-width="0.5" />
+            <text x="175" y="161" text-anchor="middle" fill="#39ff14" font-size="7">288</text>
+            <rect x="192" y="148" width="30" height="18" rx="2" fill="#1a3d2e" stroke="#39ff14" stroke-width="0.5" />
+            <text x="207" y="161" text-anchor="middle" fill="#39ff14" font-size="7">289</text>
+            <text x="262" y="161" fill="#7a8499" font-size="8">...</text>
+            <rect x="280" y="148" width="30" height="18" rx="2" fill="#1a3d2e" stroke="#39ff14" stroke-width="0.5" />
+            <text x="295" y="161" text-anchor="middle" fill="#39ff14" font-size="7">319</text>
+
+            <!-- Address formula box -->
+            <rect x="380" y="75" width="380" height="100" rx="8" fill="rgba(245,166,35,0.06)" stroke="#f5a623"
+                stroke-width="1" />
+            <text x="570" y="100" text-anchor="middle" fill="#f5a623" font-size="11" font-weight="600">ADDRESS FORMULA
+            </text>
+            <text x="570" y="122" text-anchor="middle" fill="#00d4ff" font-size="12" font-weight="700">w_addr =
+                input_idx × N_OUT + neuron_idx</text>
+            <text x="570" y="142" text-anchor="middle" fill="#7a8499" font-size="9">Example: input[3], neuron[7] → 3 ×
+                32 + 7 = addr 103</text>
+            <text x="570" y="160" text-anchor="middle" fill="#7a8499" font-size="8">C++ Ref: w_idx = i * (W.size /
+                n_inputs) + neuron_idx</text>
+
+            <!-- All 3 ROM summary table -->
+            <text x="30" y="210" fill="#a855f7" font-size="12" font-weight="600">All ROM Summary</text>
+
+            <!-- Table header -->
+            <rect x="30" y="220" width="740" height="25" rx="4" fill="rgba(168,85,247,0.1)" />
+            <text x="100" y="237" text-anchor="middle" fill="#a855f7" font-size="9" font-weight="600">ROM</text>
+            <text x="220" y="237" text-anchor="middle" fill="#a855f7" font-size="9" font-weight="600">Depth</text>
+            <text x="330" y="237" text-anchor="middle" fill="#a855f7" font-size="9" font-weight="600">Width</text>
+            <text x="440" y="237" text-anchor="middle" fill="#a855f7" font-size="9" font-weight="600">Addr Bits</text>
+            <text x="570" y="237" text-anchor="middle" fill="#a855f7" font-size="9" font-weight="600">Addr Range</text>
+            <text x="700" y="237" text-anchor="middle" fill="#a855f7" font-size="9" font-weight="600">Type</text>
+
+            <!-- Table rows -->
+            <rect x="30" y="248" width="740" height="22" rx="0" fill="rgba(57,255,20,0.03)" />
+            <text x="100" y="263" text-anchor="middle" fill="#39ff14" font-size="9">L1 Weights</text>
+            <text x="220" y="263" text-anchor="middle" fill="#e8eaf0" font-size="9">320 (10×32)</text>
+            <text x="330" y="263" text-anchor="middle" fill="#e8eaf0" font-size="9">16-bit</text>
+            <text x="440" y="263" text-anchor="middle" fill="#e8eaf0" font-size="9">9 bits</text>
+            <text x="570" y="263" text-anchor="middle" fill="#e8eaf0" font-size="9">0 – 319</text>
+            <text x="700" y="263" text-anchor="middle" fill="#e8eaf0" font-size="9">BRAM</text>
+
+            <rect x="30" y="272" width="740" height="22" rx="0" fill="rgba(0,0,0,0.1)" />
+            <text x="100" y="287" text-anchor="middle" fill="#39ff14" font-size="9">L1 Biases</text>
+            <text x="220" y="287" text-anchor="middle" fill="#e8eaf0" font-size="9">32</text>
+            <text x="330" y="287" text-anchor="middle" fill="#e8eaf0" font-size="9">16-bit</text>
+            <text x="440" y="287" text-anchor="middle" fill="#e8eaf0" font-size="9">5 bits</text>
+            <text x="570" y="287" text-anchor="middle" fill="#e8eaf0" font-size="9">0 – 31</text>
+            <text x="700" y="287" text-anchor="middle" fill="#e8eaf0" font-size="9">LUTRAM</text>
+
+            <rect x="30" y="296" width="740" height="22" rx="0" fill="rgba(57,255,20,0.03)" />
+            <text x="100" y="311" text-anchor="middle" fill="#39ff14" font-size="9">L2 Weights</text>
+            <text x="220" y="311" text-anchor="middle" fill="#e8eaf0" font-size="9">1024 (32×32)</text>
+            <text x="330" y="311" text-anchor="middle" fill="#e8eaf0" font-size="9">16-bit</text>
+            <text x="440" y="311" text-anchor="middle" fill="#e8eaf0" font-size="9">10 bits</text>
+            <text x="570" y="311" text-anchor="middle" fill="#e8eaf0" font-size="9">0 – 1023</text>
+            <text x="700" y="311" text-anchor="middle" fill="#e8eaf0" font-size="9">BRAM</text>
+
+            <rect x="30" y="320" width="740" height="22" rx="0" fill="rgba(0,0,0,0.1)" />
+            <text x="100" y="335" text-anchor="middle" fill="#39ff14" font-size="9">L2 Biases</text>
+            <text x="220" y="335" text-anchor="middle" fill="#e8eaf0" font-size="9">32</text>
+            <text x="330" y="335" text-anchor="middle" fill="#e8eaf0" font-size="9">16-bit</text>
+            <text x="440" y="335" text-anchor="middle" fill="#e8eaf0" font-size="9">5 bits</text>
+            <text x="570" y="335" text-anchor="middle" fill="#e8eaf0" font-size="9">0 – 31</text>
+            <text x="700" y="335" text-anchor="middle" fill="#e8eaf0" font-size="9">LUTRAM</text>
+
+            <rect x="30" y="344" width="740" height="22" rx="0" fill="rgba(57,255,20,0.03)" />
+            <text x="100" y="359" text-anchor="middle" fill="#39ff14" font-size="9">L3 Weights</text>
+            <text x="220" y="359" text-anchor="middle" fill="#e8eaf0" font-size="9">64 (32×2)</text>
+            <text x="330" y="359" text-anchor="middle" fill="#e8eaf0" font-size="9">16-bit</text>
+            <text x="440" y="359" text-anchor="middle" fill="#e8eaf0" font-size="9">6 bits</text>
+            <text x="570" y="359" text-anchor="middle" fill="#e8eaf0" font-size="9">0 – 63</text>
+            <text x="700" y="359" text-anchor="middle" fill="#e8eaf0" font-size="9">LUTRAM</text>
+
+            <rect x="30" y="368" width="740" height="22" rx="0" fill="rgba(0,0,0,0.1)" />
+            <text x="100" y="383" text-anchor="middle" fill="#39ff14" font-size="9">L3 Biases</text>
+            <text x="220" y="383" text-anchor="middle" fill="#e8eaf0" font-size="9">2</text>
+            <text x="330" y="383" text-anchor="middle" fill="#e8eaf0" font-size="9">16-bit</text>
+            <text x="440" y="383" text-anchor="middle" fill="#e8eaf0" font-size="9">1 bit</text>
+            <text x="570" y="383" text-anchor="middle" fill="#e8eaf0" font-size="9">0 – 1</text>
+            <text x="700" y="383" text-anchor="middle" fill="#e8eaf0" font-size="9">LUTRAM</text>
+
+            <!-- Total -->
+            <rect x="30" y="394" width="740" height="25" rx="4" fill="rgba(57,255,20,0.08)" />
+            <text x="100" y="411" text-anchor="middle" fill="#39ff14" font-size="10" font-weight="700">TOTAL</text>
+            <text x="220" y="411" text-anchor="middle" fill="#39ff14" font-size="10" font-weight="700">1474 entries
+            </text>
+            <text x="440" y="411" text-anchor="middle" fill="#39ff14" font-size="10" font-weight="700">—</text>
+            <text x="700" y="411" text-anchor="middle" fill="#39ff14" font-size="10" font-weight="700">2.88 KB</text>
+
+            <!-- MAC access pattern note -->
+            <rect x="30" y="430" width="740" height="42" rx="6" fill="rgba(245,166,35,0.06)" stroke="#f5a623"
+                stroke-width="1" />
+            <text x="400" y="448" text-anchor="middle" fill="#f5a623" font-size="9" font-weight="600">MAC Access
+                Pattern: For neuron N, read addresses [0×N_OUT+N], [1×N_OUT+N], [2×N_OUT+N], ... [N_IN-1×N_OUT+N]
+            </text>
+            <text x="400" y="463" text-anchor="middle" fill="#7a8499" font-size="8">This means stride-N_OUT access
+                pattern through ROM — one weight per clock cycle</text>
+        </svg>
+    </div>
+
+    <!-- ============================================ -->
+    <!-- SECTION 7: TIMING WAVEFORM VIEW              -->
+    <!-- ============================================ -->
+    <div class="diagram-section">
+        <h2>⑦ Cycle-by-Cycle Timing Waveform (Single Neuron)</h2>
+        <p style="color:var(--dim);font-size:0.78rem;margin-bottom:1rem;">Waveform view showing exactly what happens
+            each clock cycle during one neuron computation (Layer 1, Neuron 0, 10 inputs).</p>
+
+        <svg viewBox="0 0 800 380" width="800" height="380" xmlns="http://www.w3.org/2000/svg">
+            <rect width="800" height="380" fill="var(--bg)" rx="12" />
+            <rect width="800" height="380" fill="url(#grid)" rx="12" />
+            <text x="400" y="25" text-anchor="middle" fill="#00d4ff" font-size="13" font-weight="600"
+                letter-spacing="2">TIMING WAVEFORM — ONE NEURON (L1, N0, 10 inputs)</text>
+
+            <!-- Signal labels (left side) -->
+            <text x="10" y="60" fill="#f5a623" font-size="9" font-weight="600">clk</text>
+            <text x="10" y="100" fill="#f5a623" font-size="9" font-weight="600">state</text>
+            <text x="10" y="145" fill="#f5a623" font-size="9" font-weight="600">input_idx</text>
+            <text x="10" y="185" fill="#f5a623" font-size="9" font-weight="600">w_addr</text>
+            <text x="10" y="225" fill="#f5a623" font-size="9" font-weight="600">acc_clear</text>
+            <text x="10" y="265" fill="#f5a623" font-size="9" font-weight="600">acc_reg</text>
+            <text x="10" y="310" fill="#f5a623" font-size="9" font-weight="600">neuron_out</text>
+            <text x="10" y="350" fill="#f5a623" font-size="9" font-weight="600">done</text>
+
+            <!-- Clock waveform -->
+            <path
+                d="M 85 65 L 85 48 L 110 48 L 110 65 L 135 65 L 135 48 L 160 48 L 160 65 L 185 65 L 185 48 L 210 48 L 210 65 L 235 65 L 235 48 L 260 48 L 260 65 L 285 65 L 285 48 L 310 48 L 310 65 L 335 65 L 335 48 L 360 48 L 360 65 L 385 65 L 385 48 L 410 48 L 410 65 L 435 65 L 435 48 L 460 48 L 460 65 L 485 65 L 485 48 L 510 48 L 510 65 L 535 65 L 535 48 L 560 48 L 560 65 L 585 65 L 585 48 L 610 48 L 610 65 L 635 65 L 635 48 L 660 48 L 660 65 L 685 65 L 685 48 L 710 48 L 710 65 L 735 65 L 735 48 L 760 48 L 760 65"
+                fill="none" stroke="#00d4ff" stroke-width="1.5" />
+
+            <!-- Cycle numbers -->
+            <text x="97" y="78" text-anchor="middle" fill="#7a8499" font-size="6">0</text>
+            <text x="147" y="78" text-anchor="middle" fill="#7a8499" font-size="6">1</text>
+            <text x="197" y="78" text-anchor="middle" fill="#7a8499" font-size="6">2</text>
+            <text x="247" y="78" text-anchor="middle" fill="#7a8499" font-size="6">3</text>
+            <text x="297" y="78" text-anchor="middle" fill="#7a8499" font-size="6">4</text>
+            <text x="347" y="78" text-anchor="middle" fill="#7a8499" font-size="6">5</text>
+            <text x="397" y="78" text-anchor="middle" fill="#7a8499" font-size="6">6</text>
+            <text x="447" y="78" text-anchor="middle" fill="#7a8499" font-size="6">7</text>
+            <text x="497" y="78" text-anchor="middle" fill="#7a8499" font-size="6">8</text>
+            <text x="547" y="78" text-anchor="middle" fill="#7a8499" font-size="6">9</text>
+            <text x="597" y="78" text-anchor="middle" fill="#e07b00" font-size="6">10</text>
+            <text x="647" y="78" text-anchor="middle" fill="#e07b00" font-size="6">11</text>
+            <text x="697" y="78" text-anchor="middle" fill="#39ff14" font-size="6">done</text>
+
+            <!-- State signal -->
+            <rect x="85" y="88" width="500" height="18" rx="2" fill="rgba(168,85,247,0.15)" stroke="#a855f7"
+                stroke-width="0.5" />
+            <text x="335" y="101" text-anchor="middle" fill="#a855f7" font-size="8" font-weight="600">MAC_LOOP (10
+                cycles)</text>
+            <rect x="585" y="88" width="50" height="18" rx="2" fill="rgba(224,123,0,0.15)" stroke="#e07b00"
+                stroke-width="0.5" />
+            <text x="610" y="101" text-anchor="middle" fill="#e07b00" font-size="7">POST</text>
+            <rect x="635" y="88" width="50" height="18" rx="2" fill="rgba(57,255,20,0.15)" stroke="#39ff14"
+                stroke-width="0.5" />
+            <text x="660" y="101" text-anchor="middle" fill="#39ff14" font-size="7">WRITE</text>
+
+            <!-- input_idx values -->
+            <text x="97" y="148" text-anchor="middle" fill="#00d4ff" font-size="8">0</text>
+            <text x="147" y="148" text-anchor="middle" fill="#00d4ff" font-size="8">1</text>
+            <text x="197" y="148" text-anchor="middle" fill="#00d4ff" font-size="8">2</text>
+            <text x="247" y="148" text-anchor="middle" fill="#00d4ff" font-size="8">3</text>
+            <text x="297" y="148" text-anchor="middle" fill="#00d4ff" font-size="8">4</text>
+            <text x="347" y="148" text-anchor="middle" fill="#00d4ff" font-size="8">5</text>
+            <text x="397" y="148" text-anchor="middle" fill="#00d4ff" font-size="8">6</text>
+            <text x="447" y="148" text-anchor="middle" fill="#00d4ff" font-size="8">7</text>
+            <text x="497" y="148" text-anchor="middle" fill="#00d4ff" font-size="8">8</text>
+            <text x="547" y="148" text-anchor="middle" fill="#00d4ff" font-size="8">9</text>
+            <text x="610" y="148" text-anchor="middle" fill="#7a8499" font-size="7">—</text>
+
+            <!-- w_addr values (for neuron 0, addr = input_idx * 32 + 0) -->
+            <text x="97" y="188" text-anchor="middle" fill="#39ff14" font-size="8">0</text>
+            <text x="147" y="188" text-anchor="middle" fill="#39ff14" font-size="8">32</text>
+            <text x="197" y="188" text-anchor="middle" fill="#39ff14" font-size="8">64</text>
+            <text x="247" y="188" text-anchor="middle" fill="#39ff14" font-size="8">96</text>
+            <text x="297" y="188" text-anchor="middle" fill="#39ff14" font-size="8">128</text>
+            <text x="347" y="188" text-anchor="middle" fill="#39ff14" font-size="8">160</text>
+            <text x="397" y="188" text-anchor="middle" fill="#39ff14" font-size="8">192</text>
+            <text x="447" y="188" text-anchor="middle" fill="#39ff14" font-size="8">224</text>
+            <text x="497" y="188" text-anchor="middle" fill="#39ff14" font-size="8">256</text>
+            <text x="547" y="188" text-anchor="middle" fill="#39ff14" font-size="8">288</text>
+
+            <!-- acc_clear pulse -->
+            <path d="M 85 230 L 85 215 L 110 215 L 110 230 L 735 230" fill="none" stroke="#e94560" stroke-width="1.5" />
+
+            <!-- acc_reg values (accumulating) -->
+            <rect x="85" y="253" width="25" height="18" rx="2" fill="rgba(0,212,255,0.1)" stroke="#00d4ff"
+                stroke-width="0.5" />
+            <text x="97" y="266" text-anchor="middle" fill="#00d4ff" font-size="7">0</text>
+            <rect x="135" y="253" width="25" height="18" rx="2" fill="rgba(0,212,255,0.1)" stroke="#00d4ff"
+                stroke-width="0.5" />
+            <text x="147" y="266" text-anchor="middle" fill="#00d4ff" font-size="7">+p0</text>
+            <rect x="185" y="253" width="25" height="18" rx="2" fill="rgba(0,212,255,0.1)" stroke="#00d4ff"
+                stroke-width="0.5" />
+            <text x="197" y="266" text-anchor="middle" fill="#00d4ff" font-size="7">+p1</text>
+            <text x="275" y="266" fill="#7a8499" font-size="7">... accumulating ...</text>
+            <rect x="535" y="253" width="25" height="18" rx="2" fill="rgba(0,212,255,0.15)" stroke="#00d4ff"
+                stroke-width="0.5" />
+            <text x="547" y="266" text-anchor="middle" fill="#00d4ff" font-size="7">+p9</text>
+
+            <!-- Post-process annotations -->
+            <rect x="585" y="253" width="50" height="18" rx="2" fill="rgba(224,123,0,0.15)" stroke="#e07b00"
+                stroke-width="0.5" />
+            <text x="610" y="266" text-anchor="middle" fill="#e07b00" font-size="6">>>14+b+R</text>
+
+            <!-- neuron_out (only valid at end) -->
+            <path d="M 85 315 L 635 315" fill="none" stroke="#7a8499" stroke-width="1" stroke-dasharray="3,3" />
+            <rect x="635" y="300" width="50" height="18" rx="2" fill="rgba(57,255,20,0.15)" stroke="#39ff14"
+                stroke-width="1" />
+            <text x="660" y="313" text-anchor="middle" fill="#39ff14" font-size="8" font-weight="600">VALID</text>
+
+            <!-- done signal -->
+            <path d="M 85 355 L 685 355 L 685 340 L 710 340 L 710 355 L 760 355" fill="none" stroke="#39ff14"
+                stroke-width="1.5" />
+
+            <!-- Phase annotations -->
+            <rect x="85" y="365" width="500" height="12" rx="2" fill="rgba(168,85,247,0.08)" />
+            <text x="335" y="375" text-anchor="middle" fill="#a855f7" font-size="7">← 10 MAC cycles →</text>
+            <rect x="585" y="365" width="50" height="12" rx="2" fill="rgba(224,123,0,0.08)" />
+            <text x="610" y="375" text-anchor="middle" fill="#e07b00" font-size="7">shift+bias+act</text>
+            <rect x="635" y="365" width="50" height="12" rx="2" fill="rgba(57,255,20,0.08)" />
+            <text x="660" y="375" text-anchor="middle" fill="#39ff14" font-size="7">store</text>
+        </svg>
+
+        <div class="note-box">
+            <strong>Per-Neuron Cycle Breakdown:</strong><br>
+            • <span class="hl">Cycles 0–9:</span> MAC loop — each cycle: read weight from ROM, multiply with input[i],
+            accumulate into acc_reg<br>
+            • <span class="hl">Cycle 10:</span> Post-processing — acc >>> 14, + bias, ReLU/linear check<br>
+            • <span class="hl">Cycle 11:</span> Write saturated result to output register bank, advance neuron_idx<br>
+            • <strong>Then repeat for next neuron</strong> (neuron_idx++) until all N_OUT neurons done → layer_done
+            pulse
+        </div>
+    </div>
+
+    <!-- ============================================ -->
+    <!-- SECTION 8: MAC LOOP MICRO-ARCHITECTURE       -->
+    <!-- ============================================ -->
+    <div class="diagram-section">
+        <h2>⑧ MAC Loop — Detailed RTL Micro-Architecture</h2>
+        <p style="color:var(--dim);font-size:0.78rem;margin-bottom:1rem;">Zoomed-in view of the MAC loop showing
+            exactly how the hardware executes one multiply-accumulate per clock cycle with the feedback path.</p>
+
+        <svg viewBox="0 0 820 750" width="820" height="750" xmlns="http://www.w3.org/2000/svg">
+            <rect width="820" height="750" fill="var(--bg)" rx="12" />
+            <rect width="820" height="750" fill="url(#grid)" rx="12" />
+            <text x="410" y="28" text-anchor="middle" fill="#e07b00" font-size="14" font-weight="600"
+                letter-spacing="2">MAC LOOP — RTL MICRO-ARCHITECTURE</text>
+            <text x="410" y="46" text-anchor="middle" fill="#7a8499" font-size="9">One multiply-accumulate per clock
+                cycle · N_IN total cycles per neuron</text>
+
+            <!-- ========== INPUT COUNTER (top left) ========== -->
+            <rect x="30" y="70" width="150" height="80" rx="8" fill="#2a1040" stroke="#a855f7" stroke-width="2" />
+            <text x="105" y="93" text-anchor="middle" fill="#a855f7" font-size="11" font-weight="700">input_idx</text>
+            <text x="105" y="110" text-anchor="middle" fill="#a855f7" font-size="10">Counter</text>
+            <text x="105" y="130" text-anchor="middle" fill="#7a8499" font-size="8">0, 1, 2, ... N_IN-1</text>
+            <text x="105" y="142" text-anchor="middle" fill="#f5a623" font-size="7">increments each clk</text>
+
+            <!-- start signal into counter -->
+            <line x1="30" y1="90" x2="10" y2="90" stroke="#f5a623" stroke-width="1" stroke-dasharray="4,3" />
+            <text x="5" y="87" fill="#f5a623" font-size="7" text-anchor="end">start</text>
+
+            <!-- Counter output right → address calc -->
+            <line x1="180" y1="110" x2="240" y2="110" stroke="#a855f7" stroke-width="1.5" marker-end="url(#arrow)" />
+            <text x="210" y="103" fill="#a855f7" font-size="7">input_idx</text>
+
+            <!-- ========== ADDRESS CALCULATOR ========== -->
+            <rect x="240" y="75" width="180" height="70" rx="8" fill="rgba(245,166,35,0.08)" stroke="#f5a623"
+                stroke-width="1.5" />
+            <text x="330" y="97" text-anchor="middle" fill="#f5a623" font-size="10" font-weight="600">Address
+                Calculator</text>
+            <text x="330" y="115" text-anchor="middle" fill="#f5a623" font-size="9">w_addr = input_idx</text>
+            <text x="330" y="130" text-anchor="middle" fill="#f5a623" font-size="9">× N_OUT + neuron_idx</text>
+
+            <!-- neuron_idx input -->
+            <line x1="240" y1="130" x2="215" y2="130" stroke="#f5a623" stroke-width="1" stroke-dasharray="4,3" />
+            <text x="210" y="127" fill="#f5a623" font-size="7" text-anchor="end">neuron_idx</text>
+
+            <!-- Address → Weight ROM -->
+            <line x1="420" y1="110" x2="480" y2="110" stroke="#f5a623" stroke-width="1.5"
+                marker-end="url(#arrow-gold)" />
+            <text x="450" y="103" fill="#f5a623" font-size="7">w_addr</text>
+
+            <!-- ========== WEIGHT ROM ========== -->
+            <rect x="480" y="70" width="170" height="85" rx="8" fill="#1a3d2e" stroke="#39ff14" stroke-width="2" />
+            <text x="565" y="95" text-anchor="middle" fill="#39ff14" font-size="12" font-weight="700">Weight ROM
+            </text>
+            <text x="565" y="113" text-anchor="middle" fill="#7a8499" font-size="9">Synchronous Read</text>
+            <text x="565" y="128" text-anchor="middle" fill="#7a8499" font-size="8">1-cycle latency</text>
+            <text x="565" y="145" text-anchor="middle" fill="#39ff14" font-size="8">data_out [15:0]</text>
+
+            <!-- clk into ROM -->
+            <line x1="480" y1="140" x2="460" y2="140" stroke="#f5a623" stroke-width="1" stroke-dasharray="4,3" />
+            <text x="455" y="137" fill="#f5a623" font-size="7" text-anchor="end">clk</text>
+
+            <!-- ========== INPUT REGISTER BANK (left) ========== -->
+            <rect x="30" y="200" width="150" height="100" rx="8" fill="#1e3a5f" stroke="#00d4ff" stroke-width="2" />
+            <text x="105" y="223" text-anchor="middle" fill="#00d4ff" font-size="11" font-weight="700">Input Reg
+                Bank</text>
+            <text x="105" y="242" text-anchor="middle" fill="#7a8499" font-size="8">input[0] ... input[N-1]</text>
+            <text x="105" y="258" text-anchor="middle" fill="#7a8499" font-size="8">N_IN × 16-bit Q1.14</text>
+            <text x="105" y="275" text-anchor="middle" fill="#00d4ff" font-size="8">Loaded before MAC starts</text>
+            <text x="105" y="290" text-anchor="middle" fill="#7a8499" font-size="7">Held constant during loop</text>
+
+            <!-- input_idx selecting from bank -->
+            <line x1="105" y1="150" x2="105" y2="200" stroke="#a855f7" stroke-width="1" stroke-dasharray="4,3"
+                marker-end="url(#arrow)" />
+            <text x="115" y="180" fill="#a855f7" font-size="7">sel</text>
+
+            <!-- ========== INPUT MUX ========== -->
+            <polygon points="210,230 270,255 270,275 210,300" fill="#1e3a5f" stroke="#00d4ff" stroke-width="1.5" />
+            <text x="240" y="270" text-anchor="middle" fill="#00d4ff" font-size="9" font-weight="600">MUX</text>
+
+            <!-- Input bank → MUX -->
+            <line x1="180" y1="265" x2="210" y2="265" stroke="#00d4ff" stroke-width="2" marker-end="url(#arrow)" />
+
+            <!-- MUX output → input register -->
+            <line x1="270" y1="265" x2="320" y2="265" stroke="#00d4ff" stroke-width="2" marker-end="url(#arrow)" />
+            <text x="295" y="256" fill="#00d4ff" font-size="8" font-weight="500">a [15:0]</text>
+
+            <!-- ========== INPUT PIPELINE REG ========== -->
+            <polygon points="320,248 370,248 360,282 330,282" fill="#1e3a5f" stroke="#00d4ff" stroke-width="1.5" />
+            <text x="345" y="268" text-anchor="middle" fill="#00d4ff" font-size="7" font-weight="600">D</text>
+            <text x="345" y="278" text-anchor="middle" fill="#7a8499" font-size="6">reg</text>
+
+            <!-- Reg output → multiplier -->
+            <line x1="370" y1="265" x2="370" y2="370" stroke="#00d4ff" stroke-width="2" />
+            <line x1="370" y1="370" x2="280" y2="370" stroke="#00d4ff" stroke-width="2" marker-end="url(#arrow)" />
+            <text x="330" y="360" fill="#00d4ff" font-size="8" font-weight="500">a_reg [15:0]</text>
+
+            <!-- Weight ROM output to weight register -->
+            <line x1="565" y1="155" x2="565" y2="245" stroke="#39ff14" stroke-width="2" />
+            <text x="580" y="200" fill="#39ff14" font-size="8">w_data [15:0]</text>
+
+            <!-- ========== WEIGHT PIPELINE REG ========== -->
+            <polygon points="545,245 585,245 575,280 555,280" fill="#1a3d2e" stroke="#39ff14" stroke-width="1.5" />
+            <text x="565" y="265" text-anchor="middle" fill="#39ff14" font-size="7" font-weight="600">D</text>
+            <text x="565" y="276" text-anchor="middle" fill="#7a8499" font-size="6">reg</text>
+
+            <!-- Weight reg output → multiplier -->
+            <line x1="565" y1="280" x2="565" y2="370" stroke="#39ff14" stroke-width="2" />
+            <line x1="565" y1="370" x2="280" y2="370" stroke="#39ff14" stroke-width="2" marker-end="url(#arrow)" />
+            <text x="480" y="360" fill="#39ff14" font-size="8" font-weight="500">b_reg [15:0]</text>
+
+            <!-- ========== MULTIPLIER ========== -->
+            <circle cx="250" cy="400" r="35" fill="#3d2200" stroke="#e07b00" stroke-width="2.5" />
+            <text x="250" y="395" text-anchor="middle" fill="#e07b00" font-size="24" font-weight="700">×</text>
+            <text x="250" y="415" text-anchor="middle" fill="#e07b00" font-size="8">16b × 16b</text>
+            <text x="250" y="428" text-anchor="middle" fill="#7a8499" font-size="7">signed mult</text>
+
+            <!-- Multiplier output down -->
+            <line x1="250" y1="435" x2="250" y2="470" stroke="#e07b00" stroke-width="2.5" marker-end="url(#arrow)" />
+            <text x="270" y="458" fill="#e07b00" font-size="9" font-weight="600">product [31:0]</text>
+
+            <!-- ========== SIGN EXTEND 32→64 ========== -->
+            <rect x="190" y="470" width="120" height="35" rx="6" fill="#2a1a00" stroke="#e07b00" stroke-width="1.5" />
+            <text x="250" y="490" text-anchor="middle" fill="#e07b00" font-size="10" font-weight="600">Sign Extend
+            </text>
+            <text x="250" y="502" text-anchor="middle" fill="#7a8499" font-size="7">{{32{prod[31]}}, prod[31:0]}
+            </text>
+
+            <!-- Sign extend output -->
+            <line x1="250" y1="505" x2="250" y2="540" stroke="#e07b00" stroke-width="2.5" marker-end="url(#arrow)" />
+            <text x="270" y="528" fill="#e07b00" font-size="8">ext_prod [63:0]</text>
+
+            <!-- ========== MAC ADDER ========== -->
+            <circle cx="250" cy="575" r="32" fill="#3d2200" stroke="#e07b00" stroke-width="2.5" />
+            <text x="250" y="570" text-anchor="middle" fill="#e07b00" font-size="22" font-weight="700">+</text>
+            <text x="250" y="590" text-anchor="middle" fill="#e07b00" font-size="8">64-bit add</text>
+
+            <!-- ========== ACC_CLEAR MUX ========== -->
+            <!-- MUX before accumulator: selects between 0 (clear) and adder output -->
+            <polygon points="195,620 305,620 295,660 205,660" fill="#1e3a5f" stroke="#00d4ff" stroke-width="1.5" />
+            <text x="250" y="638" text-anchor="middle" fill="#00d4ff" font-size="9" font-weight="600">MUX</text>
+            <text x="250" y="652" text-anchor="middle" fill="#7a8499" font-size="7">acc_clear ? 0 : sum</text>
+
+            <!-- Adder → MUX -->
+            <line x1="250" y1="607" x2="250" y2="620" stroke="#e07b00" stroke-width="2" marker-end="url(#arrow)" />
+            <text x="270" y="616" fill="#e07b00" font-size="7">sum [63:0]</text>
+
+            <!-- acc_clear control into MUX -->
+            <line x1="195" y1="640" x2="160" y2="640" stroke="#e94560" stroke-width="1.5" stroke-dasharray="4,3" />
+            <text x="155" y="637" fill="#e94560" font-size="8" text-anchor="end">acc_clear</text>
+
+            <!-- Zero input annotation -->
+            <text x="155" y="655" fill="#7a8499" font-size="7" text-anchor="end">sel=1: load 0</text>
+            <text x="155" y="667" fill="#7a8499" font-size="7" text-anchor="end">sel=0: load sum</text>
+
+            <!-- MUX output → accumulator register -->
+            <line x1="250" y1="660" x2="250" y2="690" stroke="#00d4ff" stroke-width="2.5" marker-end="url(#arrow)" />
+
+            <!-- ========== ACCUMULATOR REGISTER ========== -->
+            <rect x="180" y="690" width="140" height="50" rx="8" fill="#1e3a5f" stroke="#00d4ff" stroke-width="2.5" />
+            <text x="250" y="712" text-anchor="middle" fill="#00d4ff" font-size="12" font-weight="700">acc_reg
+            </text>
+            <text x="250" y="728" text-anchor="middle" fill="#00d4ff" font-size="9">[63:0]</text>
+            <text x="250" y="738" text-anchor="middle" fill="#7a8499" font-size="7">D flip-flop, 64-bit</text>
+
+            <!-- clk into acc_reg -->
+            <line x1="180" y1="720" x2="155" y2="720" stroke="#f5a623" stroke-width="1" stroke-dasharray="4,3" />
+            <text x="150" y="717" fill="#f5a623" font-size="7" text-anchor="end">clk ↑</text>
+
+            <!-- ===== FEEDBACK LOOP: acc_reg → Adder ===== -->
+            <!-- This is the critical feedback path -->
+            <line x1="320" y1="715" x2="600" y2="715" stroke="#00d4ff" stroke-width="2" />
+            <line x1="600" y1="715" x2="600" y2="575" stroke="#00d4ff" stroke-width="2" />
+            <line x1="600" y1="575" x2="282" y2="575" stroke="#00d4ff" stroke-width="2" marker-end="url(#arrow)" />
+
+            <!-- Feedback label -->
+            <rect x="530" y="630" width="130" height="40" rx="6" fill="rgba(0,212,255,0.08)" stroke="#00d4ff"
+                stroke-width="1" />
+            <text x="595" y="648" text-anchor="middle" fill="#00d4ff" font-size="9" font-weight="600">FEEDBACK PATH
+            </text>
+            <text x="595" y="663" text-anchor="middle" fill="#7a8499" font-size="8">acc_reg → Adder input B</text>
+
+            <!-- Feedback arrow annotation -->
+            <text x="620" y="645" fill="#00d4ff" font-size="7">acc_reg</text>
+            <text x="620" y="580" fill="#00d4ff" font-size="8" font-weight="500">acc_old [63:0]</text>
+
+            <!-- ===== DONE LOGIC (right side) ===== -->
+            <rect x="650" y="70" width="150" height="90" rx="8" fill="#2a1040" stroke="#a855f7" stroke-width="1.5" />
+            <text x="725" y="93" text-anchor="middle" fill="#a855f7" font-size="10" font-weight="600">Comparator
+            </text>
+            <text x="725" y="113" text-anchor="middle" fill="#a855f7" font-size="9">input_idx == N_IN-1</text>
+            <text x="725" y="133" text-anchor="middle" fill="#7a8499" font-size="8">→ mac_done pulse</text>
+            <text x="725" y="150" text-anchor="middle" fill="#39ff14" font-size="8" font-weight="600">triggers
+                post-process</text>
+
+            <!-- counter → comparator -->
+            <line x1="180" y1="95" x2="180" y2="75" stroke="#a855f7" stroke-width="1" />
+            <line x1="180" y1="75" x2="650" y2="75" stroke="#a855f7" stroke-width="1" stroke-dasharray="4,3" />
+
+            <!-- ===== CYCLE-BY-CYCLE ANNOTATION (far right) ===== -->
+            <rect x="650" y="200" width="155" height="320" rx="8" fill="rgba(224,123,0,0.06)" stroke="#e07b00"
+                stroke-width="1" />
+            <text x="727" y="222" text-anchor="middle" fill="#e07b00" font-size="10" font-weight="700">Per-Cycle
+                Action</text>
+
+            <text x="663" y="248" fill="#f5a623" font-size="8" font-weight="600">Rising Edge:</text>
+            <text x="663" y="265" fill="#7a8499" font-size="7">1. acc_reg ← MUX out</text>
+            <text x="663" y="280" fill="#7a8499" font-size="7">2. a_reg ← input[i]</text>
+            <text x="663" y="295" fill="#7a8499" font-size="7">3. b_reg ← ROM[w_addr]</text>
+            <text x="663" y="310" fill="#7a8499" font-size="7">4. input_idx++</text>
+
+            <text x="663" y="338" fill="#f5a623" font-size="8" font-weight="600">Combinational:</text>
+            <text x="663" y="355" fill="#7a8499" font-size="7">5. product = a_reg × b_reg</text>
+            <text x="663" y="370" fill="#7a8499" font-size="7">6. ext = sign_ext(product)</text>
+            <text x="663" y="385" fill="#7a8499" font-size="7">7. sum = ext + acc_reg</text>
+            <text x="663" y="400" fill="#7a8499" font-size="7">8. MUX out = sum</text>
+            <text x="663" y="415" fill="#7a8499" font-size="7"> (or 0 if acc_clear)</text>
+
+            <text x="663" y="443" fill="#f5a623" font-size="8" font-weight="600">Next Rising Edge:</text>
+            <text x="663" y="460" fill="#7a8499" font-size="7">9. acc_reg ← sum</text>
+            <text x="663" y="477" fill="#7a8499" font-size="7"> (accumulated value)</text>
+
+            <text x="663" y="505" fill="#e07b00" font-size="8" font-weight="600">⟲ Repeat N_IN times</text>
+
+            <!-- ===== LEGEND BOX (bottom right) ===== -->
+            <rect x="490" y="470" width="140" height="90" rx="6" fill="rgba(0,0,0,0.3)" stroke="rgba(255,255,255,0.08)"
+                stroke-width="1" />
+            <text x="560" y="490" text-anchor="middle" fill="#e8eaf0" font-size="9" font-weight="600">Signal Types
+            </text>
+            <line x1="505" y1="500" x2="545" y2="500" stroke="#00d4ff" stroke-width="2" />
+            <text x="550" y="504" fill="#00d4ff" font-size="7">Data path</text>
+            <line x1="505" y1="515" x2="545" y2="515" stroke="#f5a623" stroke-width="1" stroke-dasharray="4,3" />
+            <text x="550" y="519" fill="#f5a623" font-size="7">Control</text>
+            <line x1="505" y1="530" x2="545" y2="530" stroke="#e94560" stroke-width="1.5" stroke-dasharray="4,3" />
+            <text x="550" y="534" fill="#e94560" font-size="7">Clear/Reset</text>
+            <line x1="505" y1="545" x2="545" y2="545" stroke="#39ff14" stroke-width="2" />
+            <text x="550" y="549" fill="#39ff14" font-size="7">Memory data</text>
+
+        </svg>
+
+        <div class="note-box">
+            <strong>MAC Loop RTL Operation — What Happens Each Clock Cycle:</strong><br><br>
+            <span class="hl">Cycle 0 (first cycle):</span><br>
+            &nbsp;&nbsp;• acc_clear = 1 → MUX selects <span class="warn">0</span> → acc_reg loads 0<br>
+            &nbsp;&nbsp;• input_idx = 0 → MUX selects input[0], address = 0×N_OUT + neuron_idx<br>
+            &nbsp;&nbsp;• ROM begins reading weight at that address<br><br>
+
+            <span class="hl">Cycle 1 (pipeline filling):</span><br>
+            &nbsp;&nbsp;• acc_clear = 0 → MUX now passes the sum<br>
+            &nbsp;&nbsp;• a_reg = input[0], b_reg = weight[0×N_OUT+n] (from ROM, 1-cycle latency)<br>
+            &nbsp;&nbsp;• product = a_reg × b_reg (combinational multiply)<br>
+            &nbsp;&nbsp;• sum = ext_prod + acc_reg (= 0 + first product)<br>
+            &nbsp;&nbsp;• acc_reg ← sum on next rising edge<br><br>
+
+            <span class="hl">Cycles 2 to N_IN-1 (steady state):</span><br>
+            &nbsp;&nbsp;• Each cycle: new input[i] × weight[i] added to accumulator<br>
+            &nbsp;&nbsp;• acc_reg grows with each product<br><br>
+
+            <span class="hl">After N_IN cycles:</span><br>
+            &nbsp;&nbsp;• mac_done asserted → acc_reg holds the <span class="hl">final dot product</span><br>
+            &nbsp;&nbsp;• Post-processing begins: <span class="hl">>>> 14</span>, <span class="hl">+ bias</span>,
+            <span class="hl">ReLU/Linear</span>, <span class="hl">saturate</span><br>
+        </div>
+    </div>
+
+</body>
+
+</html>
