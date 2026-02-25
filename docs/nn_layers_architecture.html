@@ -190,7 +190,7 @@
             <!-- Input bus label -->
             <text x="15" y="105" fill="#7a8499" font-size="9">inputs[0..N-1]</text>
             <line x1="110" y1="100" x2="110" y2="120" stroke="#00d4ff" stroke-width="1.5" marker-end="url(#arrow)" />
-            <text x="130" y="112" fill="#00d4ff" font-size="8">N×16b</text>
+            <text x="130" y="112" fill="#00d4ff" font-size="8">N×16b Q1.14</text>
 
             <!-- input_idx control -->
             <line x1="30" y1="150" x2="10" y2="150" stroke="#f5a623" stroke-width="1" stroke-dasharray="4,3" />
@@ -199,7 +199,7 @@
             <!-- From Input MUX down to multiplier -->
             <line x1="110" y1="180" x2="110" y2="230" stroke="#00d4ff" stroke-width="2" marker-end="url(#arrow)" />
             <text x="130" y="210" fill="#00d4ff" font-size="9" font-weight="500">a [15:0]</text>
-            <text x="130" y="222" fill="#7a8499" font-size="8">16-bit signed</text>
+            <text x="130" y="222" fill="#7a8499" font-size="8">16-bit Q1.14</text>
 
             <!-- ===== WEIGHT ROM (right side) ===== -->
             <rect x="500" y="55" width="200" height="90" rx="6" fill="#1a3d2e" stroke="#39ff14" stroke-width="1.5" />
@@ -216,7 +216,7 @@
             <line x1="600" y1="145" x2="600" y2="200" stroke="#39ff14" stroke-width="1.5" />
             <line x1="600" y1="200" x2="410" y2="200" stroke="#39ff14" stroke-width="1.5" />
             <line x1="410" y1="200" x2="410" y2="230" stroke="#39ff14" stroke-width="1.5" marker-end="url(#arrow)" />
-            <text x="500" y="195" fill="#39ff14" font-size="9" font-weight="500">b [15:0]</text>
+            <text x="500" y="195" fill="#39ff14" font-size="9" font-weight="500">b [15:0] Q1.14</text>
 
             <!-- ===== MAC LOOP GROUPING BOX ===== -->
             <rect x="180" y="215" width="235" height="350" rx="10" fill="rgba(224,123,0,0.03)" stroke="#e07b00"
@@ -238,15 +238,15 @@
 
             <!-- Multiplier output -->
             <line x1="260" y1="292" x2="260" y2="330" stroke="#e07b00" stroke-width="2" marker-end="url(#arrow)" />
-            <text x="280" y="318" fill="#e07b00" font-size="9" font-weight="500">product [31:0]</text>
+            <text x="280" y="318" fill="#e07b00" font-size="9" font-weight="500">product [31:0] Q2.28</text>
 
             <!-- ===== SIGN EXTEND ===== -->
             <rect x="200" y="330" width="120" height="35" rx="4" fill="#2a1a00" stroke="#e07b00" stroke-width="1" />
-            <text x="260" y="352" text-anchor="middle" fill="#e07b00" font-size="10">Sign Ext → 64b</text>
+            <text x="260" y="352" text-anchor="middle" fill="#e07b00" font-size="10">Sign Ext 32b→64b</text>
 
             <!-- Sign extend output -->
             <line x1="260" y1="365" x2="260" y2="400" stroke="#e07b00" stroke-width="2" marker-end="url(#arrow)" />
-            <text x="280" y="388" fill="#e07b00" font-size="8">ext_prod [63:0]</text>
+            <text x="280" y="388" fill="#e07b00" font-size="8">ext_prod [63:0] Q2.28</text>
 
             <!-- ===== MAC ADDER ===== -->
             <circle cx="260" cy="430" r="28" fill="#3d2200" stroke="#e07b00" stroke-width="2" />
@@ -258,12 +258,14 @@
 
             <!-- MAC Adder output down to Accumulator -->
             <line x1="260" y1="458" x2="260" y2="500" stroke="#e07b00" stroke-width="2" marker-end="url(#arrow)" />
-            <text x="280" y="485" fill="#e07b00" font-size="8">acc_next [63:0]</text>
+            <text x="280" y="485" fill="#e07b00" font-size="8">acc_next [63:0] Q2.28</text>
 
             <!-- ===== ACCUMULATOR REGISTER ===== -->
             <polygon points="200,500 320,500 300,545 220,545" fill="#1e3a5f" stroke="#00d4ff" stroke-width="1.5" />
-            <text x="260" y="520" text-anchor="middle" fill="#00d4ff" font-size="10" font-weight="600">acc_reg</text>
-            <text x="260" y="535" text-anchor="middle" fill="#7a8499" font-size="8">[63:0] init=0</text>
+            <text x="260" y="516" text-anchor="middle" fill="#00d4ff" font-size="10" font-weight="600">acc_reg
+                [63:0]</text>
+            <text x="260" y="529" text-anchor="middle" fill="#7a8499" font-size="8">64b (37b min) Q2.28</text>
+            <text x="260" y="541" text-anchor="middle" fill="#f5a623" font-size="7">L1:36b min / L2,L3:37b min</text>
 
             <!-- acc_clear signal -->
             <line x1="320" y1="520" x2="360" y2="520" stroke="#e94560" stroke-width="1" stroke-dasharray="4,3" />
@@ -298,7 +300,7 @@
             <!-- Shift output -->
             <line x1="260" y1="645" x2="260" y2="680" stroke="#e07b00" stroke-width="2" marker-end="url(#arrow)" />
             <text x="280" y="668" fill="#e07b00" font-size="8">shifted [63:0]</text>
-            <text x="280" y="680" fill="#7a8499" font-size="7">Q2.28 → Q1.14</text>
+            <text x="280" y="680" fill="#7a8499" font-size="7">Q2.28 → Q2.14 (in 64b)</text>
 
             <!-- ===== BIAS ROM (right side) ===== -->
             <rect x="530" y="680" width="150" height="60" rx="6" fill="#1a3d2e" stroke="#39ff14" stroke-width="1.5" />
@@ -322,7 +324,7 @@
 
             <!-- Bias adder output -->
             <line x1="260" y1="735" x2="260" y2="770" stroke="#e07b00" stroke-width="2" marker-end="url(#arrow)" />
-            <text x="280" y="758" fill="#e07b00" font-size="8">biased [63:0]</text>
+            <text x="280" y="758" fill="#e07b00" font-size="8">biased [63:0] Q2.14</text>
 
             <!-- ===== ACTIVATION GROUPING BOX ===== -->
             <rect x="180" y="745" width="240" height="80" rx="8" fill="rgba(59,130,246,0.03)" stroke="#3b82f6"
@@ -390,14 +392,19 @@
 
         <div class="note-box">
             <strong>⚠️ Critical Computation Order (per C++ golden reference):</strong><br>
-            1. <span class="hl">acc = 0</span> (clear accumulator)<br>
-            2. <span class="hl">FOR i = 0 to N_INPUTS-1:</span> acc += input[i] × weight[i×N_OUT + neuron_idx] &nbsp;
-            (MAC loop)<br>
-            3. <span class="hl">acc = acc >>> 14</span> &nbsp; (arithmetic right shift, Q2.28 → Q1.14)<br>
+            1. <span class="hl">acc [63:0] = 0</span> (clear 64-bit accumulator) — <span
+                style="color:var(--gold)">minimum 37b for L2/L3, 36b for L1</span><br>
+            2. <span class="hl">FOR i = 0 to N_INPUTS-1:</span> acc += sign_extend(input[i] × weight[i×N_OUT +
+            neuron_idx])
+            &nbsp; — <span style="color:var(--gold)">product is 32b Q2.28, sign-ext to 64b before summing</span> (MAC
+            loop)<br>
+            3. <span class="hl">acc = acc >>> 14</span> &nbsp; (arithmetic right shift, Q2.28 → Q2.14 still in 64b
+            container)<br>
             4. <span class="hl">acc += sign_extend(bias[neuron_idx])</span> &nbsp; <span class="warn">BIAS AFTER
-                SHIFT!</span><br>
-            5. <span class="hl">if (use_relu && acc &lt; 0) acc = 0</span><br>
-            6. <span class="hl">saturate(acc, -32768, +32767)</span> → neuron_out[15:0]
+                SHIFT! bias is 16b Q1.14</span><br>
+            5. <span class="hl">if (use_relu &amp;&amp; acc &lt; 0) acc = 0</span> &nbsp; (L1, L2 only — L3
+            use_relu=0)<br>
+            6. <span class="hl">saturate(acc, -32768, +32767)</span> → neuron_out[15:0] Q1.14
         </div>
     </div>
 
@@ -448,7 +455,7 @@
             <!-- Internal stages listed -->
             <text x="340" y="140" fill="#e07b00" font-size="9">× Multiplier</text>
             <text x="340" y="157" fill="#e07b00" font-size="9">+ MAC Adder</text>
-            <text x="340" y="174" fill="#e07b00" font-size="9">⊞ Accumulator [63:0]</text>
+            <text x="340" y="174" fill="#e07b00" font-size="9">⊞ Accumulator [63:0] (37b min)</text>
             <text x="340" y="191" fill="#e07b00" font-size="9">▸ >>> 14 Shift</text>
             <text x="340" y="208" fill="#e07b00" font-size="9">+ Bias Adder</text>
             <text x="340" y="225" fill="#3b82f6" font-size="9">▸ ReLU / Linear</text>
@@ -462,7 +469,7 @@
             <rect x="600" y="55" width="160" height="80" rx="6" fill="#1a3d2e" stroke="#39ff14" stroke-width="1.5" />
             <text x="680" y="78" text-anchor="middle" fill="#39ff14" font-size="11" font-weight="600">Weight ROM</text>
             <text x="680" y="95" text-anchor="middle" fill="#7a8499" font-size="9">N_IN × N_OUT entries</text>
-            <text x="680" y="110" text-anchor="middle" fill="#7a8499" font-size="9">16-bit Q1.14</text>
+            <text x="680" y="110" text-anchor="middle" fill="#7a8499" font-size="9">16-bit Q1.14 signed</text>
 
             <!-- Bias ROM (right) -->
             <rect x="600" y="155" width="160" height="60" rx="6" fill="#1a3d2e" stroke="#39ff14" stroke-width="1.5" />
@@ -881,6 +888,7 @@
             <text x="67" y="82" text-anchor="middle" fill="#00d4ff" font-size="10" font-weight="600">Input</text>
             <text x="67" y="97" text-anchor="middle" fill="#00d4ff" font-size="16" font-weight="700">16b</text>
             <text x="67" y="115" text-anchor="middle" fill="#7a8499" font-size="7">Q1.14 signed</text>
+            <text x="67" y="128" text-anchor="middle" fill="#7a8499" font-size="7">÷5 normalised</text>
             <text x="67" y="140" text-anchor="middle" fill="#7a8499" font-size="7">[15:0]</text>
 
             <!-- Arrow -->
@@ -900,7 +908,7 @@
             <rect x="251" y="50" width="90" height="80" rx="6" fill="#3d2200" stroke="#e07b00" stroke-width="2" />
             <text x="296" y="72" text-anchor="middle" fill="#e07b00" font-size="10" font-weight="600">Product</text>
             <text x="296" y="92" text-anchor="middle" fill="#e07b00" font-size="20" font-weight="700">32b</text>
-            <text x="296" y="110" text-anchor="middle" fill="#7a8499" font-size="7">Q2.28</text>
+            <text x="296" y="110" text-anchor="middle" fill="#7a8499" font-size="7">Q2.28 signed</text>
             <text x="296" y="125" text-anchor="middle" fill="#7a8499" font-size="7">[31:0]</text>
 
             <!-- Arrow -->
@@ -910,10 +918,11 @@
 
             <!-- Accumulator -->
             <rect x="369" y="45" width="100" height="90" rx="6" fill="#1e3a5f" stroke="#00d4ff" stroke-width="2" />
-            <text x="419" y="67" text-anchor="middle" fill="#00d4ff" font-size="10" font-weight="600">Accum</text>
-            <text x="419" y="92" text-anchor="middle" fill="#00d4ff" font-size="22" font-weight="700">64b</text>
-            <text x="419" y="112" text-anchor="middle" fill="#7a8499" font-size="7">prevents overflow</text>
-            <text x="419" y="127" text-anchor="middle" fill="#7a8499" font-size="7">[63:0] signed</text>
+            <text x="419" y="64" text-anchor="middle" fill="#00d4ff" font-size="10" font-weight="600">Accum</text>
+            <text x="419" y="84" text-anchor="middle" fill="#f5a623" font-size="14" font-weight="700">37b min</text>
+            <text x="419" y="100" text-anchor="middle" fill="#00d4ff" font-size="12" font-weight="700">/ 64b</text>
+            <text x="419" y="115" text-anchor="middle" fill="#7a8499" font-size="7">C++ long long match</text>
+            <text x="419" y="127" text-anchor="middle" fill="#7a8499" font-size="7">[63:0] Q2.28 signed</text>
 
             <!-- Arrow down to shift -->
             <line x1="419" y1="135" x2="419" y2="170" stroke="#e07b00" stroke-width="2" marker-end="url(#arrow)" />
@@ -923,7 +932,7 @@
             <rect x="369" y="175" width="100" height="65" rx="6" fill="#3d2200" stroke="#e07b00" stroke-width="1.5" />
             <text x="419" y="197" text-anchor="middle" fill="#e07b00" font-size="10" font-weight="600">Shifted</text>
             <text x="419" y="217" text-anchor="middle" fill="#e07b00" font-size="16" font-weight="700">64b</text>
-            <text x="419" y="232" text-anchor="middle" fill="#7a8499" font-size="7">Q1.14 (in 64b)</text>
+            <text x="419" y="232" text-anchor="middle" fill="#7a8499" font-size="7">Q2.14 (in 64b)</text>
 
             <!-- Arrow right to bias add -->
             <line x1="469" y1="208" x2="505" y2="208" stroke="#e07b00" stroke-width="2" marker-end="url(#arrow)" />
@@ -971,7 +980,8 @@
             <text x="240" y="383" text-anchor="middle" fill="#7a8499" font-size="7">product</text>
 
             <rect x="284" y="240" width="48" height="120" rx="3" fill="#00d4ff" opacity="0.4" />
-            <text x="308" y="370" text-anchor="middle" fill="#00d4ff" font-size="9" font-weight="600">64b</text>
+            <text x="308" y="362" text-anchor="middle" fill="#f5a623" font-size="8" font-weight="700">37b↑</text>
+            <text x="308" y="373" text-anchor="middle" fill="#00d4ff" font-size="8" font-weight="600">/64b</text>
             <text x="308" y="383" text-anchor="middle" fill="#7a8499" font-size="7">accum</text>
 
             <rect x="352" y="240" width="48" height="120" rx="3" fill="#e07b00" opacity="0.3" />
