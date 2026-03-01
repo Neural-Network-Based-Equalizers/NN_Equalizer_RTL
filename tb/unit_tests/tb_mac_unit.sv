@@ -1,23 +1,5 @@
 // ============================================================================
-// Testbench: mac_unit
-// ============================================================================
-// Tests the MAC accumulator against C++ golden reference values.
-//
-// C++ reference formula:
-//   accumulator = 0;  // implicit via acc_clear
-//   for (i=0; i<N; i++) accumulator += (long long)input[i] * (long long)weight[i];
-//
-// Test Case: 3 inputs × 3 weights
-//   inputs  = {16384, -8192, 4096}    → Q1.14: {1.0, -0.5, 0.25}
-//   weights = {8192, 16384, -4096}    → Q1.14: {0.5,  1.0, -0.25}
-//
-//   Products (32-bit Q2.28):
-//     p0 = 16384 * 8192   = 134217728   (1.0 × 0.5 = 0.5 in Q2.28)
-//     p1 = -8192 * 16384  = -134217728  (-0.5 × 1.0 = -0.5 in Q2.28)
-//     p2 = 4096 * -4096   = -16777216   (0.25 × -0.25 = -0.0625 in Q2.28)
-//
-//   Expected accumulator after 3 MAC cycles:
-//     acc = 134217728 + (-134217728) + (-16777216) = -16777216
+// Testbench: mac_unit — Tests against C++ golden reference values
 // ============================================================================
 `timescale 1ns/1ps
 
@@ -25,12 +7,9 @@ module tb_mac_unit;
 
     localparam DATA_WIDTH = 16;
     localparam ACC_WIDTH  = 64;
-    localparam PROD_WIDTH = 32;
-    localparam FRAC_BITS  = 14;
     localparam CLK_PERIOD = 10;
     localparam N_INPUTS   = 3;
 
-    // DUT signals
     reg                          clk;
     reg                          rst_n;
     reg  signed [DATA_WIDTH-1:0] a_in;
@@ -39,22 +18,16 @@ module tb_mac_unit;
     reg                          acc_en;
     wire signed [ACC_WIDTH-1:0]  acc_out;
 
-    // DUT instance
     mac_unit u_dut (
-        .clk       (clk),
-        .rst_n     (rst_n),
-        .a_in      (a_in),
-        .b_in      (b_in),
-        .acc_clear (acc_clear),
-        .acc_en    (acc_en),
-        .acc_out   (acc_out)
+        .clk(clk), .rst_n(rst_n),
+        .a_in(a_in), .b_in(b_in),
+        .acc_clear(acc_clear), .acc_en(acc_en),
+        .acc_out(acc_out)
     );
 
-    // Clock
     initial clk = 0;
     always #(CLK_PERIOD/2) clk = ~clk;
 
-    // Test data
     reg signed [DATA_WIDTH-1:0] inputs  [0:N_INPUTS-1];
     reg signed [DATA_WIDTH-1:0] weights [0:N_INPUTS-1];
 
@@ -66,12 +39,11 @@ module tb_mac_unit;
         begin
             test_num = test_num + 1;
             if (acc_out === expected) begin
-                $display("[PASS] Test %0d: %0s | acc_out=%0d (expected %0d)",
-                         test_num, test_name, acc_out, expected);
+                $display("[PASS] Test %0d: %0s | acc=%0d", test_num, test_name, acc_out);
                 pass_count = pass_count + 1;
             end else begin
-                $display("[FAIL] Test %0d: %0s | acc_out=%0d (expected %0d)",
-                         test_num, test_name, acc_out, expected);
+                $display("[FAIL] Test %0d: %0s | acc=%0d (expected %0d) hex:%016h",
+                         test_num, test_name, acc_out, expected, acc_out);
                 fail_count = fail_count + 1;
             end
         end
@@ -82,96 +54,76 @@ module tb_mac_unit;
     initial begin
         $display("=== MAC UNIT TESTBENCH ===");
 
-        // Initialize test data
-        inputs[0]  = 16'sd16384;  // Q1.14: 1.0
-        inputs[1]  = -16'sd8192;  // Q1.14: -0.5
-        inputs[2]  = 16'sd4096;   // Q1.14: 0.25
-        weights[0] = 16'sd8192;   // Q1.14: 0.5
-        weights[1] = 16'sd16384;  // Q1.14: 1.0
-        weights[2] = -16'sd4096;  // Q1.14: -0.25
+        inputs[0]  = 16'sd16384;  weights[0] = 16'sd8192;
+        inputs[1]  = -16'sd8192;  weights[1] = 16'sd16384;
+        inputs[2]  = 16'sd4096;   weights[2] = -16'sd4096;
 
-        // Reset
-        rst_n     = 0;
-        a_in      = 0;
-        b_in      = 0;
-        acc_clear = 0;
-        acc_en    = 0;
-        @(posedge clk);
-        @(posedge clk);
-        rst_n = 1;
-        @(posedge clk);
+        rst_n=0; a_in=0; b_in=0; acc_clear=0; acc_en=0;
+        @(posedge clk); @(posedge clk); rst_n=1; @(posedge clk);
 
-        // ── Test 1: MAC loop with 3 products ──
-        $display("\n--- Test: Accumulate 3 products ---");
+        // ── Test 1: Simple 3×5 ──
+        @(negedge clk); a_in=16'sd3; b_in=16'sd5; acc_clear=1; acc_en=1;
+        @(posedge clk); #1;
+        @(negedge clk); acc_en=0; acc_clear=0;
+        @(posedge clk); #1;
+        check_acc(64'sd15, "Simple 3 x 5 = 15");
 
+        // ── Test 2: Two products (3×5)+(4×6) = 39 ──
+        @(negedge clk); a_in=16'sd3; b_in=16'sd5; acc_clear=1; acc_en=1;
+        @(posedge clk);
+        @(negedge clk); a_in=16'sd4; b_in=16'sd6; acc_clear=0;
+        @(posedge clk); #1;
+        @(negedge clk); acc_en=0;
+        @(posedge clk); #1;
+        check_acc(64'sd39, "Two products: 15 + 24 = 39");
+
+        // ── Test 3: Negative: 3×(-5) = -15 ──
+        @(negedge clk); a_in=16'sd3; b_in=-16'sd5; acc_clear=1; acc_en=1;
+        @(posedge clk); #1;
+        @(negedge clk); acc_en=0; acc_clear=0;
+        @(posedge clk); #1;
+        check_acc(-64'sd15, "Negative product: 3 x -5 = -15");
+
+        // ── Test 4: Q1.14: 1.0 × 0.5 = 0.5 → 134217728 in Q2.28 ──
+        @(negedge clk); a_in=16'sd16384; b_in=16'sd8192; acc_clear=1; acc_en=1;
+        @(posedge clk); #1;
+        @(negedge clk); acc_en=0; acc_clear=0;
+        @(posedge clk); #1;
+        check_acc(64'sd134217728, "Q1.14: 1.0 x 0.5");
+
+        // ── Test 5: Full 3-product MAC ──
+        // (1.0×0.5) + (-0.5×1.0) + (0.25×-0.25) = 0.5 - 0.5 - 0.0625 = -0.0625
+        // = 134217728 + (-134217728) + (-16777216) = -16777216
         for (i = 0; i < N_INPUTS; i = i + 1) begin
+            @(negedge clk);
             a_in      = inputs[i];
             b_in      = weights[i];
             acc_clear = (i == 0) ? 1'b1 : 1'b0;
             acc_en    = 1'b1;
             @(posedge clk);
         end
+        #1;
+        @(negedge clk); acc_en=0; acc_clear=0;
+        @(posedge clk); #1;
+        check_acc(-64'sd16777216, "3-product MAC: -0.0625 in Q2.28");
 
-        // Disable MAC, let acc settle
-        acc_en    = 0;
-        acc_clear = 0;
-        a_in      = 0;
-        b_in      = 0;
-        @(negedge clk);   // Check mid-cycle after last posedge
+        // ── Test 6: acc_en=0 freezes ──
+        @(negedge clk); a_in=16'sd100; b_in=16'sd100; acc_en=0;
+        @(posedge clk); #1;
+        check_acc(-64'sd16777216, "Accumulator frozen when acc_en=0");
 
-        // Expected: 134217728 + (-134217728) + (-16777216) = -16777216
-        check_acc(-64'sd16777216, "3-product MAC accumulation");
+        // ── Test 7: acc_clear starts fresh ──
+        @(negedge clk); a_in=16'sd16384; b_in=16'sd16384; acc_clear=1; acc_en=1;
+        @(posedge clk); #1;
+        @(negedge clk); acc_en=0; acc_clear=0;
+        @(posedge clk); #1;
+        check_acc(64'sd268435456, "acc_clear fresh: 1.0 x 1.0 = 268435456");
 
-        // ── Test 2: Verify acc_clear works on a new neuron ──
-        $display("\n--- Test: acc_clear resets for new neuron ---");
-        // Do one MAC cycle with acc_clear=1 and a simple multiply
-        a_in      = 16'sd16384;  // 1.0
-        b_in      = 16'sd16384;  // 1.0
-        acc_clear = 1'b1;
-        acc_en    = 1'b1;
-        @(posedge clk);
-
-        acc_en    = 0;
-        acc_clear = 0;
-        @(negedge clk);
-
-        // Expected: 1.0 × 1.0 = 16384*16384 = 268435456 (Q2.28)
-        check_acc(64'sd268435456, "acc_clear starts fresh neuron");
-
-        // ── Test 3: Accumulate 2 more products on top ──
-        $display("\n--- Test: Continue accumulating ---");
-        a_in      = 16'sd16384;  // 1.0
-        b_in      = 16'sd16384;  // 1.0
-        acc_clear = 1'b0;
-        acc_en    = 1'b1;
-        @(posedge clk);
-
-        acc_en = 0;
-        @(negedge clk);
-
-        // Expected: 268435456 + 268435456 = 536870912
-        check_acc(64'sd536870912, "Accumulated 2 × (1.0 × 1.0)");
-
-        // ── Test 4: acc_en=0 should freeze accumulator ──
-        $display("\n--- Test: acc_en=0 freezes accumulator ---");
-        a_in   = 16'sd16384;
-        b_in   = 16'sd16384;
-        acc_en = 0;
-        @(posedge clk);
-        @(negedge clk);
-
-        check_acc(64'sd536870912, "Accumulator frozen when acc_en=0");
-
-        // Summary
         $display("\n==============================");
-        $display("MAC UNIT: %0d PASSED, %0d FAILED out of %0d tests",
-                 pass_count, fail_count, test_num);
-        if (fail_count == 0)
-            $display(">>> ALL TESTS PASSED <<<");
-        else
-            $display(">>> SOME TESTS FAILED <<<");
+        $display("MAC UNIT: %0d PASSED, %0d FAILED out of %0d", pass_count, fail_count, test_num);
+        if (fail_count == 0) $display(">>> ALL TESTS PASSED <<<");
+        else $display(">>> SOME TESTS FAILED <<<");
         $display("==============================");
         $finish;
     end
-
 endmodule

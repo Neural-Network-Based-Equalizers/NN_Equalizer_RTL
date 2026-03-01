@@ -35,7 +35,12 @@ module mac_unit
     // ── Combinational Datapath ───────────────────────────────────────────
 
     // Stage 1: Signed multiply (16b × 16b → 32b)
-    assign product  = a_in * b_in;
+    // Must explicitly widen operands to 32b before multiply to prevent
+    // 16-bit overflow (e.g., 16384 × 8192 = 134217728 needs 28 bits)
+    logic signed [PROD_WIDTH-1:0] a_wide, b_wide;
+    assign a_wide  = {{(PROD_WIDTH - DATA_WIDTH){a_in[DATA_WIDTH-1]}}, a_in};
+    assign b_wide  = {{(PROD_WIDTH - DATA_WIDTH){b_in[DATA_WIDTH-1]}}, b_in};
+    assign product = a_wide * b_wide;
 
     // Stage 2: Sign-extend 32b → 64b
     assign ext_prod = {{(ACC_WIDTH - PROD_WIDTH){product[PROD_WIDTH-1]}}, product};

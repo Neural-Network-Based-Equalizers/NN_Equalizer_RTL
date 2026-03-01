@@ -67,7 +67,11 @@ module mac_unit (
     wire signed [63:0] sum;
     reg  signed [63:0] acc_reg;
 
-    assign product  = a_in * b_in;
+    // Explicitly widen to 32-bit BEFORE multiply to prevent 16-bit overflow
+    wire signed [31:0] a_wide, b_wide;
+    assign a_wide   = {{16{a_in[15]}}, a_in};
+    assign b_wide   = {{16{b_in[15]}}, b_in};
+    assign product  = a_wide * b_wide;
     assign ext_prod = {{32{product[31]}}, product};
     assign feedback = acc_clear ? 64'sd0 : acc_reg;
     assign sum      = ext_prod + feedback;
