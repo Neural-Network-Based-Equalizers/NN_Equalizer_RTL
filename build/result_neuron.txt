@@ -1,0 +1,13 @@
+﻿VCD info: dumpfile build/tb_neuron_compute.vcd opened for output.
+=== NEURON COMPUTE TESTBENCH ===
+[PASS] Test 1: ReLU positive: bias=0.25 | neuron_out=3072 (acc=-16777216)
+[PASS] Test 2: ReLU clamped negative to 0 | neuron_out=0 (acc=-16777216)
+[PASS] Test 3: Linear negative passes | neuron_out=-17408 (acc=-16777216)
+[PASS] Test 4: Positive saturation to 32767 | neuron_out=32767 (acc=805306368)
+[PASS] Test 5: Negative saturation to -32768 | neuron_out=-32768 (acc=-805306368)
+
+=================================
+NEURON COMPUTE: 5 PASSED, 0 FAILED out of 5
+>>> ALL TESTS PASSED <<<
+=================================
+tb\unit_tests\tb_neuron_compute.sv:138: $finish called at 226000 (1ps)

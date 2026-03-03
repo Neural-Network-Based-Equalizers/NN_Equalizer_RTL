@@ -78,6 +78,8 @@ module tb_neuron_compute;
     endtask
 
     initial begin
+        $dumpfile("build/tb_neuron_compute.vcd");
+        $dumpvars(0, tb_neuron_compute);
         $display("=== NEURON COMPUTE TESTBENCH ===");
 
         inputs[0]  = 16'sd16384;   weights[0] = 16'sd8192;
