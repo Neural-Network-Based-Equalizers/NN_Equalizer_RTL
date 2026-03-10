@@ -1,0 +1,5 @@
+rtl/layers/dense_layer.sv:100: warning: System task ($display) cannot be synthesized in an always_ff process.
+rtl/layers/dense_layer.sv:100: warning: System task ($display) cannot be synthesized in an always_ff process.
+rtl/layers/dense_layer.sv:100: warning: System task ($display) cannot be synthesized in an always_ff process.
+rtl/input/input_interface.sv:40: warning: System task ($display) cannot be synthesized in an always_ff process.
+rtl/input/input_interface.sv:41: warning: System task ($display) cannot be synthesized in an always_ff process.

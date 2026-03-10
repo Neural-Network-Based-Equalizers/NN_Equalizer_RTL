@@ -1,0 +1,2 @@
+rtl/top/neural_equalizer_top.sv:9: Include file defines.vh not found
+No top level modules, and no -s option.

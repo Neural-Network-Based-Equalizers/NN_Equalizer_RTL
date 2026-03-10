@@ -1,0 +1,42 @@
+﻿C:\iverilog\bin\iverilog.exe 
+: rtl/layers/dense_layer.sv:1
+00: warning: System task 
+($display) cannot be 
+synthesized in an always_ff 
+process.
+At line:1 char:1
++ 
+C:\iverilog\bin\iverilog.exe 
+-g2005-sv -I "rtl/common" -o 
+"build/tb_t ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~
+    + CategoryInfo           
+   : NotSpecified: (rtl/lay  
+  ers/dens...ays_ff proces   
+ s.:String) [], RemoteExc    
+eption
+    + FullyQualifiedErrorId  
+   : NativeCommandError
+ 
+rtl/layers/dense_layer.sv:100
+: warning: System task 
+($display) cannot be 
+synthesized in an always_ff 
+process.
+rtl/layers/dense_layer.sv:100
+: warning: System task 
+($display) cannot be 
+synthesized in an always_ff 
+process.
+rtl/input/input_interface.sv:
+40: warning: System task 
+($display) cannot be 
+synthesized in an always_ff 
+process.
+rtl/input/input_interface.sv:
+41: warning: System task 
+($display) cannot be 
+synthesized in an always_ff 
+process.

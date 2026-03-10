@@ -32,7 +32,7 @@ module dense_layer
     output logic                          layer_done,  // Pulse when all neurons complete
 
     // ── Input Data (held stable during computation) ──────────────────────
-    input  logic signed [DATA_WIDTH-1:0]  inputs [0:N_IN-1],
+    input  logic signed [N_IN-1:0][DATA_WIDTH-1:0]  inputs,
 
     // ── Weight ROM Interface (external ROM) ──────────────────────────────
     output logic [W_ADDR_W-1:0]           w_addr,     // Weight ROM address
@@ -43,7 +43,7 @@ module dense_layer
     input  logic signed [DATA_WIDTH-1:0]  b_data,     // Bias ROM data
 
     // ── Output Register Bank ─────────────────────────────────────────────
-    output logic signed [DATA_WIDTH-1:0]  outputs [0:N_OUT-1]
+    output logic signed [N_OUT-1:0][DATA_WIDTH-1:0] outputs
 );
 
     // ═══════════════════════════════════════════════════════════════════
@@ -93,6 +93,13 @@ module dense_layer
         .acc_out    (nc_acc_out),
         .neuron_out (nc_neuron_out)
     );
+    
+    // DEBUG TRACE
+    always_ff @(posedge clk) begin
+        if (state == S_MAC_LOOP && N_IN == 10) begin
+            $display("L1 MAC: in_idx=%0d w_addr=%0d a_in=%h b_in=%hx bias=%h acc=%hx", input_idx, w_addr, nc_a_in, nc_b_in, nc_bias, nc_acc_out);
+        end
+    end
 
     // ═══════════════════════════════════════════════════════════════════
     // FSM — State Register
@@ -220,8 +227,7 @@ module dense_layer
     // ═══════════════════════════════════════════════════════════════════
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
-            for (int i = 0; i < N_OUT; i++)
-                outputs[i] <= '0;
+            outputs <= '0;
         end else if (state == S_POST_WRITE) begin
             outputs[neuron_idx] <= nc_neuron_out;
         end

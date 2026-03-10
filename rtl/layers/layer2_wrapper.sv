@@ -16,10 +16,12 @@ module layer2_wrapper
 
     // ── Control ──────────────────────────────────────────────────────────
     input  logic                          start,
-    output logic                          layer_done,
-
-    // ── Input Data (32 × 16b from L1 pipeline register) ─────────────────
-    input  logic signed [DATA_WIDTH-1:0]  inputs [0:L2_N_IN-1],
+    output logic                          done,
+    
+    // I/O Data
+    input  logic signed [L2_N_IN-1:0][DATA_WIDTH-1:0] inputs,
+    // ── Output Register Bank (32 × 16b) ──────────────────────────────────
+    output logic signed [L2_N_OUT-1:0][DATA_WIDTH-1:0] outputs,
 
     // ── Weight ROM Interface ─────────────────────────────────────────────
     output logic [L2_W_ADDR_W-1:0]        w_addr,
@@ -27,10 +29,7 @@ module layer2_wrapper
 
     // ── Bias ROM Interface ───────────────────────────────────────────────
     output logic [L2_B_ADDR_W-1:0]        b_addr,
-    input  logic signed [DATA_WIDTH-1:0]  b_data,
-
-    // ── Output Register Bank (32 × 16b) ──────────────────────────────────
-    output logic signed [DATA_WIDTH-1:0]  outputs [0:L2_N_OUT-1]
+    input  logic signed [DATA_WIDTH-1:0]  b_data
 );
 
     // ── Dense Layer Instance ─────────────────────────────────────────────

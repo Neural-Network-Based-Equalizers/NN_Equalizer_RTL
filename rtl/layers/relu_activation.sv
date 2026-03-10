@@ -18,7 +18,7 @@ module relu_activation
 );
 
     always_comb begin
-        if (use_relu && data_in[ACC_WIDTH-1])       // Sign bit == 1 means negative
+        if (use_relu && (data_in < 0))              // Less than 0 means negative
             data_out = '0;                           // ReLU: clamp to zero
         else
             data_out = data_in;                      // Linear: pass through

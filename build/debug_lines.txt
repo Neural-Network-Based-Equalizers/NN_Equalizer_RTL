@@ -1,0 +1,3 @@
+L1 MAC: in_idx=0 w_addr=0 a_in=xxxx b_in=fe87x bias=0000 acc=0000000000000000x
+L1 MAC: in_idx=1 w_addr=32 a_in=xxxx b_in=fe87x bias=0000 acc=xxxxxxxxxxxxxxxxx
+L1 MAC: in_idx=2 w_addr=64 a_in=xxxx b_in=fdabx bias=0000 acc=xxxxxxxxxxxxxxxxx

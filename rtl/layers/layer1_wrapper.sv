@@ -16,10 +16,11 @@ module layer1_wrapper
 
     // ── Control ──────────────────────────────────────────────────────────
     input  logic                          start,
-    output logic                          layer_done,
+    output logic                          done,
 
-    // ── Input Data (10 × 16b from input scaler) ─────────────────────────
-    input  logic signed [DATA_WIDTH-1:0]  inputs [0:L1_N_IN-1],
+    // I/O Data
+    input  logic signed [L1_N_IN-1:0][DATA_WIDTH-1:0] inputs,
+    output logic signed [L1_N_OUT-1:0][DATA_WIDTH-1:0] outputs,
 
     // ── Weight ROM Interface ─────────────────────────────────────────────
     output logic [L1_W_ADDR_W-1:0]        w_addr,
@@ -27,10 +28,7 @@ module layer1_wrapper
 
     // ── Bias ROM Interface ───────────────────────────────────────────────
     output logic [L1_B_ADDR_W-1:0]        b_addr,
-    input  logic signed [DATA_WIDTH-1:0]  b_data,
-
-    // ── Output Register Bank (32 × 16b) ──────────────────────────────────
-    output logic signed [DATA_WIDTH-1:0]  outputs [0:L1_N_OUT-1]
+    input  logic signed [DATA_WIDTH-1:0]  b_data
 );
 
     // ── Dense Layer Instance ─────────────────────────────────────────────

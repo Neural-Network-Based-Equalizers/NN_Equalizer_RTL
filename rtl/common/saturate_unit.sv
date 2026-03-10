@@ -14,13 +14,9 @@ module saturate_unit
     output logic signed [DATA_WIDTH-1:0] data_out    // 16-bit saturated output
 );
 
-    always_comb begin
-        if (data_in > signed'(64'(MAX_VAL)))
-            data_out = DATA_WIDTH'(MAX_VAL);        // Positive saturation: +32767
-        else if (data_in < signed'(64'(MIN_VAL)))
-            data_out = DATA_WIDTH'(MIN_VAL);        // Negative saturation: -32768
-        else
-            data_out = data_in[DATA_WIDTH-1:0];     // In range: truncate to 16b
-    end
+    // Use standard Verilog comparisons
+    assign data_out = (data_in > 64'sd32767) ? 16'sd32767 :
+                      (data_in < -64'sd32768) ? -16'sd32768 :
+                      data_in[DATA_WIDTH-1:0];
 
 endmodule
