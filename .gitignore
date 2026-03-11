@@ -1,0 +1,47 @@
+# Simulation outputs
+*.vcd
+# *.vvp
+
+# Compiled files
+*.o
+*.so
+
+# ModelSim/Vivado artifacts
+work/
+*.wdb
+*.shm
+*.shm/*
+
+# Vivado artifacts
+.Xil/
+*.jou
+*.log
+*.pb
+*.dcp
+
+# VCS artifacts
+csrc/
+simv
+simv.daidir
+ucli.key
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+.env
+
+# Build outputs
+build/
+dist/
