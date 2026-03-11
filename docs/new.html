@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Neural Channel Equalizer — Complete RTL Block Diagram v4.0</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Exo+2:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:       #080c14;
+    --cyan:     #00d4ff;
+    --gold:     #f5a623;
+    --accent:   #e94560;
+    --green:    #39ff14;
+    --purple:   #a855f7;
+    --orange:   #fb923c;
+    --text:     #e8eaf0;
+    --dim:      #7a8499;
+    --border:   rgba(255,255,255,0.10);
+    --warning:  #ff6b00;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Exo 2', sans-serif;
+    padding: 2rem 1.5rem 3rem;
+    background-image:
+      radial-gradient(ellipse at 10% 10%, rgba(83,52,131,0.12) 0%, transparent 55%),
+      radial-gradient(ellipse at 90% 90%, rgba(15,52,96,0.18) 0%, transparent 55%),
+      linear-gradient(rgba(0,212,255,0.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,0.025) 1px, transparent 1px);
+    background-size: auto, auto, 40px 40px, 40px 40px;
+    min-height: 100vh;
+  }
+
+  header { text-align: center; margin-bottom: 2.5rem; }
+  header h1 {
+    font-family: 'Share Tech Mono', monospace; font-size: clamp(1.2rem, 3vw, 2rem);
+    color: var(--cyan); letter-spacing: 0.15em; text-shadow: 0 0 30px rgba(0,212,255,0.55);
+    animation: flicker 5s ease-in-out infinite;
+  }
+  header .subtitle { color: var(--gold); font-size: 0.85rem; letter-spacing: 0.1em; margin-top: 0.5rem; }
+  header p { color: var(--dim); font-size: 0.75rem; letter-spacing: 0.08em; margin-top: 0.4rem; font-weight: 300; }
+  @keyframes flicker { 0%,94%,100%{opacity:1} 96%{opacity:.8} }
+
+  .warning-banner {
+    max-width: 920px; margin: 0 auto 2rem; background: rgba(255,107,0,0.08);
+    border: 2px solid var(--warning); border-radius: 12px; padding: 1rem 1.3rem;
+  }
+  .warning-title { font-family: 'Share Tech Mono', monospace; color: var(--warning); font-size: 0.85rem; letter-spacing: 0.1em; margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.5rem; }
+  .warning-content { font-size: 0.72rem; line-height: 1.7; color: var(--text); }
+  .warning-content strong { color: var(--warning); }
+
+  .diagram { max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; gap: 0; }
+  .section { border-radius: 12px; border: 1px solid var(--border); overflow: hidden; transition: box-shadow .25s; margin-bottom: 0; }
+  .section:hover { box-shadow: 0 6px 32px rgba(0,0,0,.55), 0 0 20px rgba(0,212,255,.12); }
+
+  .sec-input  { background: #0f2a50; border-color: rgba(0,212,255,.25); }
+  .sec-l1     { background: #2a1a50; border-color: rgba(168,85,247,.35); }
+  .sec-l2     { background: #2a1a50; border-color: rgba(168,85,247,.35); }
+  .sec-l3     { background: #0f2a50; border-color: rgba(0,212,255,.25); }
+  .sec-output { background: #0d2820; border-color: rgba(57,255,20,.25); }
+  .sec-ctrl   { background: #1a120a; border-color: rgba(245,166,35,.3); }
+  .sec-arith  { background: #1a0a00; border-color: rgba(255,107,0,.4); }
+  .sec-mem    { background: #0a100a; border-color: rgba(57,255,20,.2); }
+  .sec-timing { background: #001a33; border-color: rgba(0,136,255,.3); }
+
+  .sec-title { display: flex; align-items: center; gap: 0.6rem; padding: 0.75rem 1.2rem; border-bottom: 1px solid var(--border); }
+  .sec-title h2 { font-family: 'Share Tech Mono', monospace; font-size: 0.75rem; letter-spacing: 0.1em; line-height: 1.4; }
+  .sec-title .badge { margin-left: auto; font-family: 'Share Tech Mono', monospace; font-size: 0.64rem; padding: 3px 10px; border-radius: 20px; border: 1px solid; white-space: nowrap; }
+  
+  .badge-cyan   { color: var(--cyan);   border-color: rgba(0,212,255,.4);   background: rgba(0,212,255,.08); }
+  .badge-purple { color: var(--purple); border-color: rgba(168,85,247,.4);  background: rgba(168,85,247,.08); }
+  .badge-green  { color: var(--green);  border-color: rgba(57,255,20,.4);   background: rgba(57,255,20,.08); }
+  .badge-gold   { color: var(--gold);   border-color: rgba(245,166,35,.4);  background: rgba(245,166,35,.08); }
+  .badge-orange { color: var(--warning); border-color: rgba(255,107,0,.4);  background: rgba(255,107,0,.08); }
+
+  .sec-body { padding: 1.1rem 1.2rem; }
+
+  .block { background: rgba(0,0,0,.3); border: 1px solid rgba(255,255,255,.09); border-radius: 8px; padding: 0.85rem 1.1rem; margin-bottom: 0.7rem; position: relative; }
+  .block-title { font-family: 'Share Tech Mono', monospace; font-size: 0.75rem; letter-spacing: 0.08em; margin-bottom: 0.55rem; display: flex; align-items: center; gap: 0.5rem; }
+  .dot { width:9px; height:9px; border-radius:50%; flex-shrink:0; }
+  .dot-cyan   { background:var(--cyan);   box-shadow:0 0 8px var(--cyan); }
+  .dot-purple { background:var(--purple); box-shadow:0 0 8px var(--purple); }
+  .dot-gold   { background:var(--gold);   box-shadow:0 0 8px var(--gold); }
+  .dot-green  { background:var(--green);  box-shadow:0 0 8px var(--green); }
+  
+  .block-content { font-family: 'Share Tech Mono', monospace; font-size: 0.7rem; color: var(--dim); line-height: 1.8; }
+  .block-content .hl { color: var(--text); font-weight: 500; }
+  .block-content .warn { color: var(--warning); font-weight: 500; }
+  .block-content .gold { color: var(--gold); }
+
+  .rom-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7rem; margin-bottom: 0.7rem; }
+  .arrow-down { text-align: center; color: var(--cyan); font-size: 1.2rem; margin: 0.2rem 0; }
+  
+  .connector { display: flex; align-items: center; justify-content: center; flex-direction: column; padding: 0.6rem 0; gap: 0.15rem; }
+  .connector-line { width: 2px; height: 24px; background: linear-gradient(to bottom, var(--cyan), rgba(0,212,255,.2)); }
+  .connector-arrow { color: var(--cyan); font-size: 1.1rem; }
+  .connector-tag { font-family: 'Share Tech Mono', monospace; font-size: 0.64rem; color: var(--cyan); background: rgba(0,212,255,.08); padding: 2px 10px; border-radius: 12px; border: 1px solid rgba(0,212,255,.3); }
+
+  .arith-flow { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.6rem; align-items: start; }
+  .arith-step { background: rgba(0,0,0,.45); border: 1px solid rgba(255,107,0,.25); border-radius: 8px; padding: 0.75rem 0.6rem; text-align: center; position: relative; }
+  .arith-step::after { content: '→'; position: absolute; right: -0.75rem; top: 50%; transform: translateY(-50%); color: var(--warning); font-size: 0.9rem; font-weight: bold; }
+  .arith-step:last-child::after { display: none; }
+  .arith-num { font-family: 'Share Tech Mono', monospace; font-size: 1.1rem; color: var(--warning); display: block; margin-bottom: 0.4rem; font-weight: 600; }
+  .arith-name { font-family: 'Share Tech Mono', monospace; font-size: 0.64rem; color: var(--text); letter-spacing: 0.08em; margin-bottom: 0.4rem; display: block; font-weight: 500; }
+  .arith-detail { font-family: 'Share Tech Mono', monospace; font-size: 0.62rem; color: var(--dim); line-height: 1.65; }
+
+  @media (max-width: 720px) { .arith-flow { grid-template-columns: repeat(3, 1fr); } .arith-step::after { display: none; } .rom-pair { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>◈ NEURAL CHANNEL EQUALIZER ◈</h1>
+  <div class="subtitle">RTL BLOCK DIAGRAM — DUAL-MAC ARCHITECTURE v4.0</div>
+  <p>Fixed-Point Q1.14 &nbsp;·&nbsp; 40-bit Accumulator &nbsp;·&nbsp; Architecture: 10 → 32 → 32 → 2 (ReLU / ReLU / Linear)</p>
+</header>
+
+<div class="warning-banner">
+  <div class="warning-title">⚠️ CRITICAL IMPLEMENTATION NOTES (UPDATED v4.0)</div>
+  <div class="warning-content">
+    <strong>1. Dual-MAC Architecture:</strong> 2 Multipliers + 1 Adder Tree per cycle (Halves the latency!).<br>
+    <strong>2. Accumulator Sizing:</strong> Reduced to <strong>40-bit</strong> (Saves DSP resources while preventing overflow for max 32 MAC operations).<br>
+    <strong>3. Scaling Strategy:</strong> Hardware receives Unscaled RAW symbols. Hardware applies ÷5.0 pre-scaling dynamically, and ×5.0 post-scaling at the output.<br>
+    <strong>4. Pipeline Initialization:</strong> FSM includes a <strong>Fill Counter</strong>. It will wait 5 cycles to flush boundary padding before asserting valid_out.
+  </div>
+</div>
+
+<div class="diagram">
+
+  <div class="section sec-input">
+    <div class="sec-title">
+      <span class="icon">📥</span>
+      <h2 style="color:var(--cyan)">INPUT INTERFACE & PRE-SCALER</h2>
+      <span class="badge badge-cyan">Raw Symbols</span>
+    </div>
+    <div class="sec-body">
+      <div class="block">
+        <div class="block-title"><div class="dot dot-cyan"></div><span style="color:var(--cyan)">HARDWARE PRE-SCALER (÷5.0)</span></div>
+        <div class="block-content">
+          <span class="hl">scaled[i] = (raw_input[i] × 3277) >>> 14</span><br>
+          <span class="dim">Applies Q1.14 mapping dynamically to incoming unscaled ADC symbols.</span>
+        </div>
+      </div>
+      <div class="arrow-down">▼</div>
+      <div class="block">
+        <div class="block-title"><div class="dot dot-cyan"></div><span style="color:var(--cyan)">SHIFT REGISTER / WINDOW BUFFER</span></div>
+        <div class="block-content">
+          <span class="hl">5 Complex Received Symbols → 10 values</span><br>
+          <span class="warn">Fill Counter Check:</span> valid_out is blocked until fill_counter >= 5 to prevent boundary garbage propagation.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="connector">
+    <div class="connector-line"></div>
+    <div class="connector-arrow">▼</div>
+    <div class="connector-tag">10 × 16b Q1.14</div>
+    <div class="connector-line" style="background:linear-gradient(to bottom,rgba(0,212,255,.2),var(--purple))"></div>
+  </div>
+
+  <div class="section sec-l1">
+    <div class="sec-title">
+      <span class="icon">●</span>
+      <h2 style="color:var(--purple)">LAYER 1 — dense_3 &nbsp; | &nbsp; 10 → 32 &nbsp; | &nbsp; ReLU</h2>
+      <span class="badge badge-purple">Cycles: 7</span>
+    </div>
+    <div class="sec-body">
+      <div class="block">
+        <div class="block-title"><div class="dot dot-purple"></div><span style="color:var(--purple)">DUAL-MAC ARRAY × 32 NEURONS (DSP48E2)</span></div>
+        <div class="block-content">
+          <span class="hl">PER-NEURON COMPUTE SEQUENCE (Unrolled by 2):</span><br><br>
+          <span class="warn">1. INIT ACCUMULATOR:</span><br>
+          &nbsp;&nbsp;acc[39:0] = 0 &nbsp; <span class="dim">(Optimized 40-bit zero)</span><br><br>
+          
+          <span class="warn">2. DUAL-MAC LOOP (i increments by 2):</span><br>
+          &nbsp;&nbsp;prod1[31:0] = input[i] × weight[i][n]<br>
+          &nbsp;&nbsp;prod2[31:0] = input[i+1] × weight[i+1][n]<br>
+          &nbsp;&nbsp;acc[39:0] += sign_extend(prod1 + prod2, 40)<br><br>
+          
+          <span class="warn">3. RESCALE & BIAS:</span><br>
+          &nbsp;&nbsp;acc = (acc >>> 14) + bias[n]<br><br>
+          
+          <span class="warn">4. RELU & SATURATION:</span><br>
+          &nbsp;&nbsp;if (acc[39] == 1) acc = 0 &nbsp; // ReLU<br>
+          &nbsp;&nbsp;saturate to 16-bit out_val<br><br>
+          
+          <span class="gold">Total Cycles: 5 Dual-MACs + 2 overhead = 7 cycles</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="connector">
+    <div class="connector-line"></div>
+    <div class="connector-arrow">▼</div>
+    <div class="connector-tag">32 × 16b Q1.14</div>
+    <div class="connector-line" style="background:linear-gradient(to bottom,rgba(0,212,255,.2),var(--purple))"></div>
+  </div>
+
+  <div class="section sec-l2">
+    <div class="sec-title">
+      <span class="icon">●</span>
+      <h2 style="color:var(--purple)">LAYER 2 — dense_4 &nbsp; | &nbsp; 32 → 32 &nbsp; | &nbsp; ReLU</h2>
+      <span class="badge badge-purple">Cycles: 18</span>
+    </div>
+    <div class="sec-body">
+      <div class="block">
+        <div class="block-title"><div class="dot dot-purple"></div><span style="color:var(--purple)">DUAL-MAC ARRAY × 32 NEURONS</span></div>
+        <div class="block-content">
+          <span class="hl">IDENTICAL DUAL-MAC SEQUENCE:</span><br>
+          Processing 32 inputs requires 16 loop iterations.<br><br>
+          <span class="gold">Total Cycles: 16 Dual-MACs + 2 overhead = 18 cycles</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="connector">
+    <div class="connector-line"></div>
+    <div class="connector-arrow">▼</div>
+    <div class="connector-tag">32 × 16b Q1.14</div>
+    <div class="connector-line" style="background:linear-gradient(to bottom,rgba(0,212,255,.2),var(--cyan))"></div>
+  </div>
+
+  <div class="section sec-l3">
+    <div class="sec-title">
+      <span class="icon">◎</span>
+      <h2 style="color:var(--cyan)">LAYER 3 — dense_5 &nbsp; | &nbsp; 32 → 2 &nbsp; | &nbsp; Linear</h2>
+      <span class="badge badge-cyan">Cycles: 18</span>
+    </div>
+    <div class="sec-body">
+      <div class="block">
+        <div class="block-title"><div class="dot dot-cyan"></div><span style="color:var(--cyan)">DUAL-MAC ARRAY × 2 NEURONS</span></div>
+        <div class="block-content">
+          <span class="hl">SAME SEQUENCE, NO RELU:</span><br>
+          Linear output for I and Q symbols.<br><br>
+          <span class="gold">Total Cycles: 16 Dual-MACs + 2 overhead = 18 cycles</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="connector">
+    <div class="connector-line"></div>
+    <div class="connector-arrow">▼</div>
+    <div class="connector-tag">2 × 16b Q1.14</div>
+    <div class="connector-line" style="background:linear-gradient(to bottom,rgba(0,212,255,.2),var(--green))"></div>
+  </div>
+
+  <div class="section sec-output">
+    <div class="sec-title">
+      <span class="icon">📤</span>
+      <h2 style="color:var(--green)">OUTPUT INTERFACE & POST-SCALER</h2>
+      <span class="badge badge-green">2 × 16-bit</span>
+    </div>
+    <div class="sec-body">
+      <div class="block">
+        <div class="block-title"><div class="dot dot-green"></div><span style="color:var(--green)">HARDWARE POST-SCALER (×5.0)</span></div>
+        <div class="block-content">
+          <span class="hl">final_I = I_out_Q1_14 × 5</span><br>
+          <span class="hl">final_Q = Q_out_Q1_14 × 5</span><br>
+          <span class="dim">Restores the amplitude back to unscaled format for the DAC.</span>
+        </div>
+      </div>
+      <div class="arrow-down">▼</div>
+      <div class="block">
+        <div class="block-title"><div class="dot dot-green"></div><span style="color:var(--green)">OUTPUT BUS</span></div>
+        <div class="block-content">
+          <span class="hl">I_out[15:0]</span> &nbsp; Unscaled Integer<br>
+          <span class="hl">Q_out[15:0]</span> &nbsp; Unscaled Integer<br>
+          <span class="hl">valid_out:</span> &nbsp; 1-cycle pulse (Only asserted if fill_counter >= 5)
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div style="height:1.8rem"></div>
+
+  <div class="section sec-ctrl">
+    <div class="sec-title">
+      <span class="icon">🎛</span>
+      <h2 style="color:var(--gold)">CONTROL UNIT — FSM (HIGH SPEED)</h2>
+      <span class="badge badge-gold">Latency: 49 Cycles</span>
+    </div>
+    <div class="sec-body">
+      <div class="block">
+        <div class="block-title"><div class="dot dot-gold"></div><span style="color:var(--gold)">STATE MACHINE</span></div>
+        <div class="block-content">
+          <span class="hl">STATES:</span><br>
+          • <span class="gold">IDLE</span> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: Wait for symbol_valid<br>
+          • <span class="gold">SHIFT_WINDOW</span> &nbsp;: Update shift register & increment <strong>Fill Counter</strong> (1 cycle)<br>
+          • <span class="gold">PRE_SCALE</span> &nbsp;&nbsp;&nbsp;&nbsp;: Apply ÷5.0 to incoming raw symbol (1 cycle)<br>
+          • <span class="gold">PIPELINE_CHK</span> &nbsp;: If (fill_counter < 5) return to IDLE (1 cycle)<br>
+          • <span class="gold">COMPUTE_L1</span> &nbsp;&nbsp;&nbsp;: Dual-MAC Layer 1 (7 cycles)<br>
+          • <span class="gold">WAIT_L1</span> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: Register propagation (1 cycle)<br>
+          • <span class="gold">COMPUTE_L2</span> &nbsp;&nbsp;&nbsp;: Dual-MAC Layer 2 (18 cycles)<br>
+          • <span class="gold">WAIT_L2</span> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: Register propagation (1 cycle)<br>
+          • <span class="gold">COMPUTE_L3</span> &nbsp;&nbsp;&nbsp;: Dual-MAC Layer 3 (18 cycles)<br>
+          • <span class="gold">POST_SCALE</span> &nbsp;&nbsp;&nbsp;: Apply ×5.0 to final output (1 cycle)<br><br>
+          <span class="warn">NEW TOTAL LATENCY: 49 cycles!</span><br>
+          <span class="dim">(Significantly improved throughput compared to the older 85-cycle version).</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div style="height:1.2rem"></div>
+
+  <div class="section sec-arith">
+    <div class="sec-title">
+      <span class="icon">⚙️</span>
+      <h2 style="color:var(--warning)">✅ VERIFIED DUAL-MAC ARITHMETIC</h2>
+      <span class="badge badge-orange">PIPELINE</span>
+    </div>
+    <div class="sec-body">
+      <div class="arith-flow">
+        <div class="arith-step">
+          <span class="arith-num">①</span>
+          <span class="arith-name">INITIALIZE</span>
+          <div class="arith-detail">
+            acc[39:0] ← 0<br><br>
+            <span style="color:var(--warning)">⚠️ 40-bit prevents<br>overflow efficiently</span>
+          </div>
+        </div>
+        <div class="arith-step">
+          <span class="arith-num">②</span>
+          <span class="arith-name">DUAL MAC LOOP</span>
+          <div class="arith-detail">
+            prod1 = in[i] × w[i]<br>
+            prod2 = in[i+1] × w[i+1]<br><br>
+            acc[39:0] +=<br>
+            sign_ext(p1 + p2, 40)<br><br>
+            <span style="color:var(--dim)">2 Multipliers +<br>1 Adder Tree</span>
+          </div>
+        </div>
+        <div class="arith-step">
+          <span class="arith-num">③</span>
+          <span class="arith-name">RIGHT SHIFT</span>
+          <div class="arith-detail">
+            acc[39:0] =<br>acc >>> 14<br><br>
+            <span style="color:var(--warning)">⚠️ Rescales back<br>to Q1.14</span>
+          </div>
+        </div>
+        <div class="arith-step">
+          <span class="arith-num">④</span>
+          <span class="arith-name">ADD BIAS</span>
+          <div class="arith-detail">
+            acc += bias<br><br>
+            <span style="color:var(--warning)">⚠️ Added AFTER<br>shift</span>
+          </div>
+        </div>
+        <div class="arith-step">
+          <span class="arith-num">⑤</span>
+          <span class="arith-name">ACTIVATION</span>
+          <div class="arith-detail">
+            IF (acc[39] == 1)<br>acc = 0<br><br>
+            <span style="color:var(--dim)">(Only for L1/L2)</span>
+          </div>
+        </div>
+        <div class="arith-step">
+          <span class="arith-num">⑥</span>
+          <span class="arith-name">SATURATE</span>
+          <div class="arith-detail">
+            Clamp to 16-bit boundaries<br>[-32768, 32767]
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

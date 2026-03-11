@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Neural Channel Equalizer — Complete RTL Block Diagram v5.2</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Exo+2:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:       #080c14;
+    --cyan:     #00d4ff;
+    --gold:     #f5a623;
+    --accent:   #e94560;
+    --green:    #39ff14;
+    --purple:   #a855f7;
+    --orange:   #fb923c;
+    --text:     #e8eaf0;
+    --dim:      #7a8499;
+    --border:   rgba(255,255,255,0.10);
+    --warning:  #ff6b00;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Exo 2', sans-serif;
+    padding: 2rem 1.5rem 3rem;
+    background-image:
+      radial-gradient(ellipse at 10% 10%, rgba(83,52,131,0.12) 0%, transparent 55%),
+      radial-gradient(ellipse at 90% 90%, rgba(15,52,96,0.18) 0%, transparent 55%),
+      linear-gradient(rgba(0,212,255,0.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,0.025) 1px, transparent 1px);
+    background-size: auto, auto, 40px 40px, 40px 40px;
+    min-height: 100vh;
+  }
+
+  header { text-align: center; margin-bottom: 2.5rem; }
+  header h1 {
+    font-family: 'Share Tech Mono', monospace; font-size: clamp(1.2rem, 3vw, 2rem);
+    color: var(--cyan); letter-spacing: 0.15em; text-shadow: 0 0 30px rgba(0,212,255,0.55);
+    animation: flicker 5s ease-in-out infinite;
+  }
+  header .subtitle { color: var(--gold); font-size: 0.85rem; letter-spacing: 0.1em; margin-top: 0.5rem; }
+  header p { color: var(--dim); font-size: 0.75rem; letter-spacing: 0.08em; margin-top: 0.4rem; font-weight: 300; }
+  @keyframes flicker { 0%,94%,100%{opacity:1} 96%{opacity:.8} }
+
+  .warning-banner {
+    max-width: 920px; margin: 0 auto 2rem; background: rgba(255,107,0,0.08);
+    border: 2px solid var(--warning); border-radius: 12px; padding: 1rem 1.3rem;
+  }
+  .warning-title { font-family: 'Share Tech Mono', monospace; color: var(--warning); font-size: 0.85rem; letter-spacing: 0.1em; margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.5rem; }
+  .warning-content { font-size: 0.72rem; line-height: 1.7; color: var(--text); }
+  .warning-content strong { color: var(--warning); }
+
+  .diagram { max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; gap: 0; }
+  .section { border-radius: 12px; border: 1px solid var(--border); overflow: hidden; transition: box-shadow .25s; margin-bottom: 0; }
+  .section:hover { box-shadow: 0 6px 32px rgba(0,0,0,.55), 0 0 20px rgba(0,212,255,.12); }
+
+  .sec-input  { background: #0f2a50; border-color: rgba(0,212,255,.25); }
+  .sec-l1     { background: #2a1a50; border-color: rgba(168,85,247,.35); }
+  .sec-l2     { background: #2a1a50; border-color: rgba(168,85,247,.35); }
+  .sec-l3     { background: #0f2a50; border-color: rgba(0,212,255,.25); }
+  .sec-output { background: #0d2820; border-color: rgba(57,255,20,.25); }
+  .sec-ctrl   { background: #1a120a; border-color: rgba(245,166,35,.3); }
+  .sec-arith  { background: #1a0a00; border-color: rgba(255,107,0,.4); }
+  .sec-mem    { background: #0a100a; border-color: rgba(57,255,20,.2); }
+  .sec-timing { background: #001a33; border-color: rgba(0,136,255,.3); }
+  .sec-dataset{ background: #001a1a; border-color: rgba(0,255,255,.25); }
+
+  .sec-title { display: flex; align-items: center; gap: 0.6rem; padding: 0.75rem 1.2rem; border-bottom: 1px solid var(--border); }
+  .sec-title h2 { font-family: 'Share Tech Mono', monospace; font-size: 0.75rem; letter-spacing: 0.1em; line-height: 1.4; }
+  .sec-title .badge { margin-left: auto; font-family: 'Share Tech Mono', monospace; font-size: 0.64rem; padding: 3px 10px; border-radius: 20px; border: 1px solid; white-space: nowrap; }
+  
+  .badge-cyan   { color: var(--cyan);   border-color: rgba(0,212,255,.4);   background: rgba(0,212,255,.08); }
+  .badge-purple { color: var(--purple); border-color: rgba(168,85,247,.4);  background: rgba(168,85,247,.08); }
+  .badge-green  { color: var(--green);  border-color: rgba(57,255,20,.4);   background: rgba(57,255,20,.08); }
+  .badge-gold   { color: var(--gold);   border-color: rgba(245,166,35,.4);  background: rgba(245,166,35,.08); }
+  .badge-red    { color: var(--accent); border-color: rgba(233,69,96,.4);   background: rgba(233,69,96,.08); }
+  .badge-orange { color: var(--warning); border-color: rgba(255,107,0,.4);  background: rgba(255,107,0,.08); }
+
+  .sec-body { padding: 1.1rem 1.2rem; }
+
+  .block { background: rgba(0,0,0,.3); border: 1px solid rgba(255,255,255,.09); border-radius: 8px; padding: 0.85rem 1.1rem; margin-bottom: 0.7rem; position: relative; }
+  .block-title { font-family: 'Share Tech Mono', monospace; font-size: 0.75rem; letter-spacing: 0.08em; margin-bottom: 0.55rem; display: flex; align-items: center; gap: 0.5rem; }
+  .dot { width:9px; height:9px; border-radius:50%; flex-shrink:0; }
+  .dot-cyan   { background:var(--cyan);   box-shadow:0 0 8px var(--cyan); }
+  .dot-purple { background:var(--purple); box-shadow:0 0 8px var(--purple); }
+  .dot-gold   { background:var(--gold);   box-shadow:0 0 8px var(--gold); }
+  .dot-green  { background:var(--green);  box-shadow:0 0 8px var(--green); }
+  .dot-red    { background:var(--accent); box-shadow:0 0 8px var(--accent); }
+  
+  .block-content { font-family: 'Share Tech Mono', monospace; font-size: 0.7rem; color: var(--dim); line-height: 1.8; }
+  .block-content .hl { color: var(--text); font-weight: 500; }
+  .block-content .warn { color: var(--warning); font-weight: 500; }
+  .block-content .gold { color: var(--gold); }
+  .block-content .cyan { color: var(--cyan); }
+
+  .rom-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7rem; margin-bottom: 0.7rem; }
+  .arrow-down { text-align: center; color: var(--cyan); font-size: 1.2rem; margin: 0.2rem 0; }
+  
+  .connector { display: flex; align-items: center; justify-content: center; flex-direction: column; padding: 0.6rem 0; gap: 0.15rem; }
+  .connector-line { width: 2px; height: 24px; background: linear-gradient(to bottom, var(--cyan), rgba(0,212,255,.2)); }
+  .connector-arrow { color: var(--cyan); font-size: 1.1rem; }
+  .connector-tag { font-family: 'Share Tech Mono', monospace; font-size: 0.64rem; color: var(--cyan); background: rgba(0,212,255,.08); padding: 2px 10px; border-radius: 12px; border: 1px solid rgba(0,212,255,.3); text-align: center; }
+
+  .pipeline-reg { background: rgba(233,69,96,0.1); border: 1px dashed rgba(233,69,96,0.6); border-radius: 4px; padding: 4px 12px; color: var(--accent); font-family: 'Share Tech Mono', monospace; font-size: 0.65rem; font-weight: bold; letter-spacing: 0.1em; }
+
+  .arith-flow { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.6rem; align-items: start; }
+  .arith-step { background: rgba(0,0,0,.45); border: 1px solid rgba(255,107,0,.25); border-radius: 8px; padding: 0.75rem 0.6rem; text-align: center; position: relative; }
+  .arith-step::after { content: '→'; position: absolute; right: -0.75rem; top: 50%; transform: translateY(-50%); color: var(--warning); font-size: 0.9rem; font-weight: bold; }
+  .arith-step:last-child::after { display: none; }
+  .arith-num { font-family: 'Share Tech Mono', monospace; font-size: 1.1rem; color: var(--warning); display: block; margin-bottom: 0.4rem; font-weight: 600; }
+  .arith-name { font-family: 'Share Tech Mono', monospace; font-size: 0.64rem; color: var(--text); letter-spacing: 0.08em; margin-bottom: 0.4rem; display: block; font-weight: 500; }
+  .arith-detail { font-family: 'Share Tech Mono', monospace; font-size: 0.62rem; color: var(--dim); line-height: 1.65; }
+
+  .mem-table { width: 100%; border-collapse: collapse; font-family: 'Share Tech Mono', monospace; font-size: 0.7rem; }
+  .mem-table th { color: var(--green); text-align: left; padding: 0.5rem 0.8rem; border-bottom: 1px solid rgba(57,255,20,.3); font-size: 0.65rem; letter-spacing: 0.1em; font-weight: 600; }
+  .mem-table td { padding: 0.5rem 0.8rem; border-bottom: 1px solid rgba(255,255,255,.04); color: var(--dim); }
+
+  .timing-list { font-family: 'Share Tech Mono', monospace; font-size: 0.7rem; line-height: 2; color: var(--dim); }
+  .timing-list .cycle { color: var(--cyan); font-weight: 500; }
+  .timing-list .action { color: var(--text); }
+  
+  .dataset-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.8rem; }
+  .dataset-item { background: rgba(0,0,0,.35); border: 1px solid rgba(0,255,255,.15); border-radius: 8px; padding: 0.8rem 1rem; }
+  .dataset-label { font-family: 'Share Tech Mono', monospace; font-size: 0.65rem; color: rgba(0,255,255,0.8); letter-spacing: 0.08em; margin-bottom: 0.4rem; font-weight: 600; }
+  .dataset-value { font-family: 'Share Tech Mono', monospace; font-size: 0.7rem; color: var(--text); line-height: 1.7; }
+
+  @media (max-width: 720px) { .arith-flow { grid-template-columns: repeat(3, 1fr); } .arith-step::after { display: none; } .rom-pair { grid-template-columns: 1fr; } .dataset-grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>◈ NEURAL CHANNEL EQUALIZER ◈</h1>
+  <div class="subtitle">RTL BLOCK DIAGRAM — PURE Q1.14 DATAPATH v5.2</div>
+  <p>Fixed-Point Q1.14 &nbsp;·&nbsp; Mixed-MAC Pipelining &nbsp;·&nbsp; Resource Balanced (II = 9 Cycles)</p>
+</header>
+
+<div class="warning-banner">
+  <div class="warning-title">⚠️ CRITICAL IMPLEMENTATION NOTES (UPDATED v5.2)</div>
+  <div class="warning-content">
+    <strong>1. Pure Datapath:</strong> The hardware performs NO PRE-SCALING and NO POST-SCALING. Inputs and outputs are strictly 16-bit Q1.14. Python handles all ADC/DAC scaling math.<br>
+    <strong>2. Pipeline Initialization:</strong> The shift register resets to <strong>-9830 (16'hD99A)</strong>. This represents a perfect Gray-coded '0000' symbol (-3.0) to prevent Out-of-Distribution ReLU spikes during cold-start.<br>
+    <strong>3. Mixed-MAC Architecture:</strong> Layer 1 uses Dual-MAC (saves DSPs). Layers 2 & 3 use Quad-MAC to smash the bottleneck.<br>
+    <strong>4. Resource Balancing:</strong> Layer 1 completes in 7 cycles and idles for 2 cycles, perfectly aligning with the 9-cycle global pace without wasting multipliers!
+  </div>
+</div>
+
+<div class="diagram">
+
+  <div class="section sec-input">
+    <div class="sec-title">
+      <span class="icon">📥</span>
+      <h2 style="color:var(--cyan)">INPUT INTERFACE</h2>
+      <span class="badge badge-cyan">16-bit Q1.14 Fixed Point</span>
+    </div>
+    <div class="sec-body">
+      <div class="block">
+        <div class="block-title"><div class="dot dot-cyan"></div><span style="color:var(--cyan)">SHIFT REGISTER / WINDOW BUFFER</span></div>
+        <div class="block-content">
+          <span class="hl">5 Complex Received Symbols → 10 values</span><br>
+          <span class="warn">Initialization (rst_n == 0):</span> All 10 registers are flushed with <code>-9830 (16'hD99A)</code>.<br>
+          <span class="warn">Pacing Logic:</span> Shifts in 1 new complex symbol directly from the 16-bit input pins every 9 clock cycles.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="connector">
+    <div class="connector-line"></div>
+    <div class="connector-arrow">▼</div>
+    <div class="connector-tag">10 × 16b Q1.14<br>Ready every 9 cycles</div>
+    <div class="connector-line" style="background:linear-gradient(to bottom,rgba(0,212,255,.2),var(--purple))"></div>
+  </div>
+
+  <div class="section sec-l1">
+    <div class="sec-title">
+      <span class="icon">●</span>
+      <h2 style="color:var(--purple)">LAYER 1 (PIPELINE STAGE 1) — 10 → 32 &nbsp;|&nbsp; ReLU</h2>
+      <span class="badge badge-purple">Compute: 7 Cycles</span>
+    </div>
+    <div class="sec-body">
+      <div class="block">
+        <div class="block-title"><div class="dot dot-purple"></div><span style="color:var(--purple)">DUAL-MAC ARRAY × 32 NEURONS (RESOURCE OPTIMIZED)</span></div>
+        <div class="block-content">
+          <span class="hl">PER-NEURON COMPUTE SEQUENCE (Unrolled by 2):</span><br><br>
+          <span class="warn">1. INIT ACCUMULATOR:</span> acc[39:0] = 0<br><br>
+          
+          <span class="warn">2. DUAL-MAC LOOP (i increments by 2):</span><br>
+          &nbsp;&nbsp;prod1 = input[i] × weight[i][n]<br>
+          &nbsp;&nbsp;prod2 = input[i+1] × weight[i+1][n]<br>
+          &nbsp;&nbsp;acc += sign_ext(prod1 + prod2)<br><br>
+          
+          <span class="warn">3. ACTIVATION:</span> (acc >>> 14) + bias[n] → ReLU → Saturate<br><br>
+          <span class="gold">Cycles: 5 Dual-MACs (covers 10 inputs) + 2 overhead = 7 cycles.</span><br>
+          <span class="dim">Layer 1 waits idle for 2 cycles to sync with the 9-cycle global pace. DSP slices saved!</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="connector">
+    <div class="connector-line"></div>
+    <div class="pipeline-reg">L1_L2_REG_BANK (32 x 16-bit)</div>
+    <div class="connector-line"></div>
+    <div class="connector-arrow">▼</div>
+  </div>
+
+  <div class="section sec-l2">
+    <div class="sec-title">
+      <span class="icon">●</span>
+      <h2 style="color:var(--purple)">LAYER 2 (PIPELINE STAGE 2) — 32 → 32 &nbsp;|&nbsp; ReLU</h2>
+      <span class="badge badge-purple">Compute: 9 Cycles</span>
+    </div>
+    <div class="sec-body">
+      <div class="block">
+        <div class="block-title"><div class="dot dot-purple"></div><span style="color:var(--purple)">QUAD-MAC ARRAY × 32 NEURONS (HIGH SPEED)</span></div>
+        <div class="block-content">
+          <span class="hl">PER-NEURON COMPUTE SEQUENCE (Unrolled by 4):</span><br>
+          Processing 32 inputs requires exactly 8 Quad-MAC loop iterations.<br><br>
+          <span class="gold">Cycles: 8 Quad-MACs + 1 overhead = 9 cycles (The Bottleneck!).</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="connector">
+    <div class="connector-line"></div>
+    <div class="pipeline-reg">L2_L3_REG_BANK (32 x 16-bit)</div>
+    <div class="connector-line"></div>
+    <div class="connector-arrow">▼</div>
+  </div>
+
+  <div class="section sec-l3">
+    <div class="sec-title">
+      <span class="icon">◎</span>
+      <h2 style="color:var(--cyan)">LAYER 3 (PIPELINE STAGE 3) — 32 → 2 &nbsp;|&nbsp; Linear</h2>
+      <span class="badge badge-cyan">Compute: 9 Cycles</span>
+    </div>
+    <div class="sec-body">
+      <div class="block">
+        <div class="block-title"><div class="dot dot-cyan"></div><span style="color:var(--cyan)">QUAD-MAC ARRAY × 2 NEURONS (HIGH SPEED)</span></div>
+        <div class="block-content">
+          <span class="hl">SAME SEQUENCE, NO RELU:</span><br>
+          Linear output for I and Q symbols.<br><br>
+          <span class="gold">Cycles: 8 Quad-MACs + 1 overhead = 9 cycles.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="connector">
+    <div class="connector-line"></div>
+    <div class="pipeline-reg">OUTPUT_REG_BANK (2 x 16-bit)</div>
+    <div class="connector-line"></div>
+    <div class="connector-arrow">▼</div>
+  </div>
+
+  <div class="section sec-output">
+    <div class="sec-title">
+      <span class="icon">📤</span>
+      <h2 style="color:var(--green)">OUTPUT INTERFACE</h2>
+      <span class="badge badge-green">2 × 16-bit Q1.14</span>
+    </div>
+    <div class="sec-body">
+      <div class="block">
+        <div class="block-title"><div class="dot dot-green"></div><span style="color:var(--green)">OUTPUT BUS</span></div>
+        <div class="block-content">
+          <span class="hl">I_out[15:0]</span> &nbsp; Q1.14 Signed Integer<br>
+          <span class="hl">Q_out[15:0]</span> &nbsp; Q1.14 Signed Integer<br>
+          <span class="hl">valid_out:</span> &nbsp; Asserts every 9 cycles (Once Pipeline Fill is complete)<br><br>
+          <span class="dim">Values remain strictly inside the [-16384, +16384] Q1.14 boundary.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div style="height:1.8rem"></div>
+
+  <div class="section sec-ctrl">
+    <div class="sec-title">
+      <span class="icon">🎛</span>
+      <h2 style="color:var(--gold)">CONTROL UNIT — DISTRIBUTED MACRO-PIPELINED FSM</h2>
+      <span class="badge badge-gold">Throughput: 1 Sym / 9 Cycles</span>
+    </div>
+    <div class="sec-body">
+      <div class="block">
+        <div class="block-title"><div class="dot dot-gold"></div><span style="color:var(--gold)">MASTER PACING & HANDSHAKES</span></div>
+        <div class="block-content">
+          <span class="hl">GLOBAL PACE = 9 CLOCK CYCLES (Determined by L2/L3)</span><br><br>
+          • <span class="gold">Modulo-9 Counter:</span> Synchronizes the entire system.<br>
+          • <span class="gold">Tick = 0:</span> Input Shift Reg pulls new data. L1, L2, L3 simultaneously latch data from their respective previous-stage buffers.<br>
+          • <span class="gold">Tick = 1 to 8:</span> L1 (Dual-MAC) finishes early at Tick 7 and waits. L2 & L3 (Quad-MAC) compute their loops.<br>
+          • <span class="gold">Pipeline Fill State:</span> A macro-counter blocks the `valid_out` pin until the pipeline is flushed of boundary data.<br><br>
+          <span class="warn">PERFORMANCE: You process data continuously. 1 Output every 9 Cycles!</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div style="height:1.2rem"></div>
+
+  <div class="section sec-timing">
+    <div class="sec-title">
+      <span class="icon">⏱️</span>
+      <h2 style="color:rgba(0,136,255,1)">CONCURRENT PIPELINE TIMING (OVERLAPPING)</h2>
+      <span class="badge" style="color:rgba(0,136,255,1); border-color:rgba(0,136,255,.4); background:rgba(0,136,255,.08)">Deep DSP Pipeline</span>
+    </div>
+    <div class="sec-body">
+      <div class="timing-list">
+        <span class="cycle">Cycles 0-8:</span> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="action">Layer 1 computes <span class="hl">Symbol A</span> (Finishes in 7 cycles, idles for 2).</span><br>
+        <span class="cycle">Cycles 9-17:</span> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="action">Layer 2 computes <span class="hl">Symbol A</span>. | Layer 1 computes <span class="hl">Symbol B</span>.</span><br>
+        <span class="cycle">Cycles 18-26:</span> &nbsp;&nbsp;&nbsp;&nbsp;<span class="action">Layer 3 computes <span class="hl">Symbol A</span>. | Layer 2 computes <span class="hl">Symbol B</span>. | Layer 1 computes <span class="hl">Symbol C</span>.</span><br>
+        <span class="cycle">Cycle 27+:</span> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="action"><span class="cyan">Output A is Valid!</span> Pipeline is Full. New output every 9 cycles.</span>
+      </div>
+    </div>
+  </div>
+
+  <div style="height:1.2rem"></div>
+
+  <div class="section sec-arith">
+    <div class="sec-title">
+      <span class="icon">⚙️</span>
+      <h2 style="color:var(--warning)">✅ VERIFIED PURE Q1.14 ARITHMETIC</h2>
+      <span class="badge badge-orange">HETEROGENEOUS PIPELINE</span>
+    </div>
+    <div class="sec-body">
+      <div class="arith-flow">
+        <div class="arith-step">
+          <span class="arith-num">①</span>
+          <span class="arith-name">INITIALIZE</span>
+          <div class="arith-detail">
+            acc[39:0] ← 0<br><br>
+            <span style="color:var(--warning)">⚠️ 40-bit prevents<br>overflow efficiently</span>
+          </div>
+        </div>
+        <div class="arith-step">
+          <span class="arith-num">②</span>
+          <span class="arith-name">MAC LOOP</span>
+          <div class="arith-detail">
+            <span style="color:var(--cyan)">L1: Dual-MAC</span><br>
+            acc += (p1 + p2)<br><br>
+            <span style="color:var(--cyan)">L2/L3: Quad-MAC</span><br>
+            acc += (p1..p4)
+          </div>
+        </div>
+        <div class="arith-step">
+          <span class="arith-num">③</span>
+          <span class="arith-name">RIGHT SHIFT</span>
+          <div class="arith-detail">
+            acc[39:0] =<br>acc >>> 14<br><br>
+            <span style="color:var(--warning)">⚠️ Rescales back<br>to Q1.14</span>
+          </div>
+        </div>
+        <div class="arith-step">
+          <span class="arith-num">④</span>
+          <span class="arith-name">ADD BIAS</span>
+          <div class="arith-detail">
+            acc += bias<br><br>
+            <span style="color:var(--warning)">⚠️ Added AFTER<br>shift</span>
+          </div>
+        </div>
+        <div class="arith-step">
+          <span class="arith-num">⑤</span>
+          <span class="arith-name">ACTIVATION</span>
+          <div class="arith-detail">
+            IF (acc[39] == 1)<br>acc = 0<br><br>
+            <span style="color:var(--dim)">(Only for L1/L2)</span>
+          </div>
+        </div>
+        <div class="arith-step">
+          <span class="arith-num">⑥</span>
+          <span class="arith-name">SATURATE</span>
+          <div class="arith-detail">
+            Clamp to 16-bit boundaries<br>[-32768, 32767]
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div style="height:1.2rem"></div>
+
+  <div class="section sec-mem">
+    <div class="sec-title">
+      <span class="icon">💾</span>
+      <h2 style="color:var(--green)">ROM MEMORY REQUIREMENTS (MIXED BANDWIDTH)</h2>
+      <span class="badge badge-green">2.88 KB Total</span>
+    </div>
+    <div class="sec-body">
+      <table class="mem-table">
+        <thead>
+          <tr>
+            <th>LAYER</th>
+            <th>WEIGHTS</th>
+            <th>READS / CYCLE</th>
+            <th>ROM TYPE / PORTING</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="hl">L1</span></td>
+            <td>320</td>
+            <td>2 Weights (32 bits)</td>
+            <td>Standard True Dual-Port BRAM</td>
+          </tr>
+          <tr>
+            <td><span class="hl">L2</span></td>
+            <td>1024</td>
+            <td>4 Weights (64 bits)</td>
+            <td>Split BRAM Blocks (4 banks)</td>
+          </tr>
+          <tr>
+            <td><span class="hl">L3</span></td>
+            <td>64</td>
+            <td>4 Weights (64 bits)</td>
+            <td>LUTRAM (Distributed)</td>
+          </tr>
+        </tbody>
+      </table>
+      <div style="margin-top:1rem; font-family:'Share Tech Mono',monospace; font-size:0.68rem; color:var(--dim); text-align:center;">
+        <span class="warn">Hardware Note:</span> Layer 1 only requires 32-bit read width (2 multipliers). Layers 2 & 3 require 64-bit read width (4 multipliers) per clock cycle.
+      </div>
+    </div>
+  </div>
+
+  <div style="height:1.2rem"></div>
+
+  <div class="section sec-dataset">
+    <div class="sec-title">
+      <span class="icon">📊</span>
+      <h2 style="color:rgba(0,255,255,1)">TRAINING DATASET (27-Flavor Diverse Channel)</h2>
+      <span class="badge" style="color:rgba(0,255,255,1); border-color:rgba(0,255,255,.4); background:rgba(0,255,255,.08)">48 Combinations</span>
+    </div>
+    <div class="sec-body">
+      <div class="dataset-grid">
+        <div class="dataset-item">
+          <div class="dataset-label">PARAMETER SPACE</div>
+          <div class="dataset-value">
+            <span style="color:var(--text)">SNR:</span> &nbsp; [20, 25, 30] dB &nbsp; (3 values)<br>
+            <span style="color:var(--text)">CD:</span> &nbsp; [0.1, 0.2, 0.3, 0.3] &nbsp; (4 values)<br>
+            <span style="color:var(--text)">Gamma:</span> &nbsp; [0.02, 0.03, 0.05, 0.05] &nbsp; (4 values)<br>
+            <span style="color:var(--text)">Phase Noise:</span> &nbsp; 0.0002 (constant)
+          </div>
+        </div>
+        <div class="dataset-item">
+          <div class="dataset-label">TRAINING STATISTICS</div>
+          <div class="dataset-value">
+            <span style="color:var(--text)">Total Combinations:</span> &nbsp; 3 × 4 × 4 = <span style="color:rgba(0,255,255,1)">48</span><br>
+            <span style="color:var(--text)">Samples per combo:</span> &nbsp; 1000 symbols<br>
+            <span style="color:var(--text)">Total Training Samples:</span> &nbsp; <span style="color:rgba(0,255,255,1)">48,000</span><br>
+            <span style="color:var(--dim)">Python Ref: diverse_channles.ipynb</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+</body>
+</html>

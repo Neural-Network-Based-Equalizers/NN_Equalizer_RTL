@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mixed-MAC 9-State Control FSM v5.3 (Center-Tap)</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Exo+2:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:       #080c14;
+    --cyan:     #00d4ff;
+    --gold:     #f5a623;
+    --accent:   #e94560;
+    --green:    #39ff14;
+    --purple:   #a855f7;
+    --text:     #e8eaf0;
+    --dim:      #7a8499;
+    --border:   rgba(255,255,255,0.15);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Exo 2', sans-serif;
+    padding: 2rem;
+    background-image: radial-gradient(circle at 50% 0%, rgba(0,212,255,0.05) 0%, transparent 70%);
+    min-height: 100vh;
+  }
+
+  header { text-align: center; margin-bottom: 2rem; }
+  h1 { font-family: 'Share Tech Mono', monospace; color: var(--gold); letter-spacing: 0.1em; text-shadow: 0 0 15px rgba(245,166,35,0.4); }
+  p.subtitle { color: var(--dim); font-family: 'Share Tech Mono', monospace; margin-top: 0.5rem; }
+
+  .container { max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 2rem; }
+
+  .section {
+    background: rgba(0,0,0,0.4);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.5rem;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+  }
+  .section-title {
+    font-family: 'Share Tech Mono', monospace;
+    color: var(--cyan);
+    font-size: 1.2rem;
+    border-bottom: 1px solid rgba(0,212,255,0.2);
+    padding-bottom: 0.5rem;
+    margin-bottom: 1.5rem;
+    display: flex; justify-content: space-between;
+  }
+
+  /* FSM Graph Styling */
+  .fsm-graph {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 1rem;
+    position: relative;
+    padding: 1rem 0;
+  }
+  
+  .state-node-circle {
+    background: #111;
+    border: 2px solid var(--gold);
+    border-radius: 50%;
+    width: 140px;
+    height: 140px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    box-shadow: 0 0 20px rgba(245,166,35,0.15);
+    z-index: 2;
+    transition: transform 0.2s, box-shadow 0.2s;
+  }
+  .state-node-circle:hover {
+    transform: scale(1.05);
+    box-shadow: 0 0 30px rgba(245,166,35,0.4);
+  }
+  .state-node-circle.start { border-color: var(--dim); box-shadow: none; }
+  .state-node-circle.active { border-color: var(--green); box-shadow: 0 0 25px rgba(57,255,20,0.3); }
+
+  .state-name-circle { font-family: 'Share Tech Mono', monospace; font-size: 0.9rem; font-weight: bold; color: var(--text); margin-bottom: 0.3rem; }
+  .state-desc-circle { font-size: 0.65rem; color: var(--dim); line-height: 1.4; padding: 0 10px; }
+
+  /* SVG Arrows */
+  .arrow {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    color: var(--cyan);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.7rem;
+    margin: 0 -10px;
+    z-index: 1;
+  }
+  .arrow svg { width: 60px; height: 20px; overflow: visible; }
+  .arrow path { stroke: var(--cyan); stroke-width: 2; fill: none; marker-end: url(#arrowhead); }
+  .condition { background: var(--bg); padding: 2px 6px; border: 1px solid rgba(0,212,255,0.3); border-radius: 4px; margin-bottom: 4px; white-space: nowrap; }
+
+  /* 9-State Grid Layout */
+  .fsm-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1.5rem;
+    position: relative;
+  }
+  
+  .state-node {
+    background: #111;
+    border: 2px solid var(--gold);
+    border-radius: 12px;
+    padding: 1rem;
+    box-shadow: 0 0 15px rgba(245,166,35,0.1);
+    transition: transform 0.2s, box-shadow 0.2s;
+    position: relative;
+  }
+  .state-node:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 5px 20px rgba(245,166,35,0.3);
+  }
+  .state-node.init { border-color: var(--cyan); box-shadow: 0 0 15px rgba(0,212,255,0.2); }
+  .state-node.finish { border-color: var(--green); box-shadow: 0 0 15px rgba(57,255,20,0.2); }
+
+  .state-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px dashed var(--dim);
+    padding-bottom: 0.5rem;
+    margin-bottom: 0.5rem;
+  }
+  .state-name { font-family: 'Share Tech Mono', monospace; font-size: 1.1rem; font-weight: bold; color: var(--gold); }
+  .state-node.init .state-name { color: var(--cyan); }
+  .state-node.finish .state-name { color: var(--green); }
+  
+  .cycle-badge { background: rgba(255,255,255,0.1); padding: 2px 8px; border-radius: 12px; font-size: 0.7rem; font-family: 'Share Tech Mono', monospace; }
+
+  .task { font-size: 0.75rem; margin-bottom: 0.5rem; line-height: 1.4; }
+  .task-l1 { border-left: 3px solid var(--cyan); padding-left: 8px; margin-bottom: 8px; }
+  .task-l2 { border-left: 3px solid var(--purple); padding-left: 8px; }
+  
+  .hl { color: var(--text); font-family: 'Share Tech Mono', monospace; font-weight: bold; }
+  .dim { color: var(--dim); }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; }
+
+  @media(max-width: 900px) { .fsm-grid, .grid-2 { grid-template-columns: 1fr; } .fsm-graph { flex-direction: column; } .arrow svg { width: 20px; height: 60px; transform: rotate(90deg); margin: 20px 0; } }
+</style>
+</head>
+<body>
+
+<svg style="width:0; height:0; position:absolute;">
+  <defs>
+    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#00d4ff" />
+    </marker>
+  </defs>
+</svg>
+
+<header>
+  <h1>SYSTEMVERILOG EXECUTION FSM</h1>
+  <p class="subtitle">The Core 9-State Control Loop (v5.3 Center-Tap Target)</p>
+</header>
+
+<div class="container">
+
+  <div class="section">
+    <div class="section-title">
+      <span>1. PIPELINE FILL FSM (The Center-Tap Guard)</span>
+      <span style="color:var(--dim); font-size:0.8rem;">Tracks Data Validity & Initialization</span>
+    </div>
+    <p style="font-size:0.85rem; color:var(--dim); margin-bottom:1.5rem; line-height:1.6;">
+      Upon reset, the Shift Register is flooded with <strong style="color:var(--cyan)">16'hD99A (-9830)</strong>. Because the Neural Network calculates the prediction for the symbol in the <strong>MIDDLE</strong> of the 5-symbol window, we only need <strong>3 Shifts</strong> for the first valid symbol to reach the center tap. The <strong style="color:var(--green)">valid_out</strong> signal asserts exactly at macro-cycle 6.
+    </p>
+    
+    <div class="fsm-graph">
+      <div class="state-node-circle start">
+        <div class="state-name-circle">IDLE / RST</div>
+        <div class="state-desc-circle">Reset Shift Reg to <br><span style="color:var(--cyan)">16'hD99A</span></div>
+      </div>
+
+      <div class="arrow">
+        <div class="condition">rst_n == 1</div>
+        <svg><path d="M0,10 L55,10" /></svg>
+      </div>
+
+      <div class="state-node-circle">
+        <div class="state-name-circle">CENTER_TAP_FILL</div>
+        <div class="state-desc-circle">Wait 3 Global Ticks (Target Reaches Middle)<br><span style="color:var(--accent)">valid_out = 0</span></div>
+      </div>
+
+      <div class="arrow">
+        <div class="condition">win_cnt == 3</div>
+        <svg><path d="M0,10 L55,10" /></svg>
+      </div>
+
+      <div class="state-node-circle">
+        <div class="state-name-circle">FILL_PIPE</div>
+        <div class="state-desc-circle">Wait 3 Global Ticks (L1, L2, L3 fill)<br><span style="color:var(--accent)">valid_out = 0</span></div>
+      </div>
+
+      <div class="arrow">
+        <div class="condition">pipe_cnt == 3</div>
+        <svg><path d="M0,10 L55,10" /></svg>
+      </div>
+
+      <div class="state-node-circle active">
+        <div class="state-name-circle" style="color:var(--green)">STEADY_RUN</div>
+        <div class="state-desc-circle">Target Pipeline is full!<br>Assert <span style="color:var(--green)">valid_out</span> every 9th cycle.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">2. MAIN DATAPATH FSM (9 CLOCK CYCLES)</div>
+    <p style="font-size:0.85rem; color:var(--dim); margin-bottom:1.5rem; line-height:1.6;">
+      This loops continuously from S0 to S8, maintaining the 9-cycle Initiation Interval. The <code>valid_out</code> is gated by the Center-Tap Fill FSM above.
+    </p>
+
+    <div class="fsm-grid">
+      
+      <div class="state-node init">
+        <div class="state-header">
+          <div class="state-name">STATE_0_INIT</div>
+          <div class="cycle-badge">Tick 0</div>
+        </div>
+        <div class="task">
+          <span class="hl" style="color:var(--cyan)">Global:</span> Shift Input Window. Latch Pipeline Registers.
+        </div>
+        <div class="task task-l1">
+          <span class="hl">L1 (Dual):</span> <code>acc = 0</code>. Req ROM Addr 0.
+        </div>
+        <div class="task task-l2">
+          <span class="hl">L2/L3 (Quad):</span> <code>acc = 0</code>. Req ROM Addr 0.
+        </div>
+      </div>
+
+      <div class="state-node">
+        <div class="state-header">
+          <div class="state-name">STATE_1_MAC</div>
+          <div class="cycle-badge">Tick 1</div>
+        </div>
+        <div class="task task-l1">
+          <span class="hl">L1:</span> MAC Inputs 0-1.<br>Req ROM Addr 1.
+        </div>
+        <div class="task task-l2">
+          <span class="hl">L2/L3:</span> MAC Inputs 0-3.<br>Req ROM Addr 1.
+        </div>
+      </div>
+
+      <div class="state-node">
+        <div class="state-header">
+          <div class="state-name">STATE_2_MAC</div>
+          <div class="cycle-badge">Tick 2</div>
+        </div>
+        <div class="task task-l1">
+          <span class="hl">L1:</span> MAC Inputs 2-3.<br>Req ROM Addr 2.
+        </div>
+        <div class="task task-l2">
+          <span class="hl">L2/L3:</span> MAC Inputs 4-7.<br>Req ROM Addr 2.
+        </div>
+      </div>
+
+      <div class="state-node">
+        <div class="state-header">
+          <div class="state-name">STATE_3_MAC</div>
+          <div class="cycle-badge">Tick 3</div>
+        </div>
+        <div class="task task-l1">
+          <span class="hl">L1:</span> MAC Inputs 4-5.<br>Req ROM Addr 3.
+        </div>
+        <div class="task task-l2">
+          <span class="hl">L2/L3:</span> MAC Inputs 8-11.<br>Req ROM Addr 3.
+        </div>
+      </div>
+
+      <div class="state-node">
+        <div class="state-header">
+          <div class="state-name">STATE_4_MAC</div>
+          <div class="cycle-badge">Tick 4</div>
+        </div>
+        <div class="task task-l1">
+          <span class="hl">L1:</span> MAC Inputs 6-7.<br>Req ROM Addr 4.
+        </div>
+        <div class="task task-l2">
+          <span class="hl">L2/L3:</span> MAC Inputs 12-15.<br>Req ROM Addr 4.
+        </div>
+      </div>
+
+      <div class="state-node">
+        <div class="state-header">
+          <div class="state-name">STATE_5_MAC</div>
+          <div class="cycle-badge">Tick 5</div>
+        </div>
+        <div class="task task-l1">
+          <span class="hl">L1:</span> MAC Inputs 8-9.<br><span class="dim">(Last L1 MAC loop!)</span>
+        </div>
+        <div class="task task-l2">
+          <span class="hl">L2/L3:</span> MAC Inputs 16-19.<br>Req ROM Addr 5.
+        </div>
+      </div>
+
+      <div class="state-node">
+        <div class="state-header">
+          <div class="state-name">STATE_6_L1_DONE</div>
+          <div class="cycle-badge">Tick 6</div>
+        </div>
+        <div class="task task-l1">
+          <span class="hl" style="color:var(--green)">L1 ACTIVATION:</span><br>
+          <code>out = ReLU((acc>>14)+b)</code><br>Ready for next Tick 0.
+        </div>
+        <div class="task task-l2">
+          <span class="hl">L2/L3:</span> MAC Inputs 20-23.<br>Req ROM Addr 6.
+        </div>
+      </div>
+
+      <div class="state-node">
+        <div class="state-header">
+          <div class="state-name">STATE_7_MAC</div>
+          <div class="cycle-badge">Tick 7</div>
+        </div>
+        <div class="task task-l1">
+          <span class="dim">L1: IDLE (Power saving)</span>
+        </div>
+        <div class="task task-l2">
+          <span class="hl">L2/L3:</span> MAC Inputs 24-27.<br>Req ROM Addr 7.
+        </div>
+      </div>
+
+      <div class="state-node finish">
+        <div class="state-header">
+          <div class="state-name">STATE_8_FINISH</div>
+          <div class="cycle-badge">Tick 8</div>
+        </div>
+        <div class="task task-l1">
+          <span class="dim">L1: IDLE</span>
+        </div>
+        <div class="task task-l2">
+          <span class="hl">L2/L3 MAC Inputs 28-31.</span><br>
+          <span class="hl" style="color:var(--green)">ACTIVATION (Combo):</span><br>
+          <code>out = ReLU((acc>>14)+b)</code>
+        </div>
+        <div class="task" style="margin-top:8px; border-top:1px dashed var(--dim); padding-top:8px;">
+          <span class="hl" style="color:var(--green)">Global:</span> If pipe_full >= 6, assert <code>valid_out = 1</code>.<br>Next state -> STATE_0_INIT.
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+</div>
+</body>
+</html>
