@@ -1,3 +1,4 @@
 build/files.txt
 build/dump.vsd
 .venv/
+build/dump.vcd
