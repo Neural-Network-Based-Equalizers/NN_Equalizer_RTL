@@ -42,7 +42,7 @@ module layer1_wrapper
         .clk        (clk),
         .rst_n      (rst_n),
         .start      (start),
-        .layer_done (layer_done),
+        .layer_done (done),
         .inputs     (inputs),
         .w_addr     (w_addr),
         .w_data     (w_data),

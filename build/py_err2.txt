@@ -1,0 +1,2 @@
+tb/integration_tests/tb_neural_equalizer_top.sv:87: syntax error
+tb/integration_tests/tb_neural_equalizer_top.sv:87: Syntax in assignment statement l-value.

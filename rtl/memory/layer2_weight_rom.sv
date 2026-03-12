@@ -19,8 +19,7 @@ module layer2_weight_rom (
         $readmemh("d:/Graduation Project/NN Equlizeer RTL/NN_Equalizer_RTL/data/weights/L2_W_hex.txt", rom);
     end
 
-    always_ff @(posedge clk) begin
-        data_out <= rom[addr];
-    end
+    // Combinational read
+    assign data_out = rom[addr];
 
 endmodule

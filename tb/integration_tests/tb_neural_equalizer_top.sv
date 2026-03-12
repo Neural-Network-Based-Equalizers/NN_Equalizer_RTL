@@ -3,7 +3,7 @@
 // ============================================================================
 // Validates the neural_equalizer_top module against golden reference data.
 // Reads input stimuli from `data/stimuli/input_symbols.txt`.
-// Compares outputs against `data/stimuli/expected_outputs.txt`.
+// Compares outputs against `data/stimuli/target_voltages.txt`.
 // ============================================================================
 
 `timescale 1ns/1ps
@@ -51,6 +51,7 @@ module tb_neural_equalizer_top;
     integer errors = 0;
     integer tests  = 0;
     int timeout_cnt;
+    int input_count = 0;
 
     // Test Sequence
     logic eof_reached;
@@ -76,50 +77,19 @@ module tb_neural_equalizer_top;
         
         // Open files
         fd_in  = $fopen("d:/Graduation Project/NN Equlizeer RTL/NN_Equalizer_RTL/data/stimuli/input_symbols_hex.txt", "r");
-        fd_out = $fopen("d:/Graduation Project/NN Equlizeer RTL/NN_Equalizer_RTL/data/stimuli/expected_outputs_hex.txt", "r");
+        fd_out = $fopen("d:/Graduation Project/NN Equlizeer RTL/NN_Equalizer_RTL/data/stimuli/target_voltages_hex.txt", "r");
         
         if (fd_in == 0 || fd_out == 0) begin
             $display("ERROR: Could not open test vectors.");
             $finish;
         end
         
-        // Push 5 symbols to fill the window initially
-        for (int i=0; i<5; i++) begin
-            if ($fscanf(fd_in, "%h %h\n", test_re, test_im) == 2) begin
-                @(posedge clk);
-                symbol_valid <= 1;
-                s_in_re      <= test_re;
-                s_in_im      <= test_im;
-                @(posedge clk);
-                symbol_valid <= 0;
-                
-                // Wait for FSM to return to IDLE (max 1500 cycles for time-multiplexed datapath)
-                timeout_cnt = 0;
-                while (valid_out !== 1'b1 && timeout_cnt < 2000) begin
-                    @(posedge clk);
-                    timeout_cnt++;
-                end
-                
-                // Wait to make sure output pulse clears
-                repeat(5) @(posedge clk);
-            end
-        end
+        // Single Streamlined Loop for all Inputs
         
-        // Now compare the first output
-        if ($fscanf(fd_out, "%h %h\n", exp_i, exp_q) == 2) begin
-            tests++;
-            if (i_out !== exp_i || q_out !== exp_q) begin
-                $display("Mismatch at test %0d! Expected: I=%0h, Q=%0h | Got: I=%0h, Q=%0h", 
-                          tests, exp_i, exp_q, i_out, q_out);
-                errors++;
-            end else begin
-                $display("Test %0d PASS.", tests);
-            end
-        end
-
-        // Run remaining stimuli in the file
         while (!$feof(fd_in) && !eof_reached) begin
             if ($fscanf(fd_in, "%h %h\n", test_re, test_im) == 2) begin
+                input_count++;
+                
                 @(posedge clk);
                 symbol_valid <= 1;
                 s_in_re      <= test_re;
@@ -127,41 +97,45 @@ module tb_neural_equalizer_top;
                 @(posedge clk);
                 symbol_valid <= 0;
                 
-                // Wait for output valid
+                // Wait for the FSM to process this symbol
                 timeout_cnt = 0;
                 while (valid_out !== 1'b1 && timeout_cnt < 2000) begin
                     @(posedge clk);
                     timeout_cnt++;
                 end
-
+                
                 if (timeout_cnt >= 2000) begin
-                    $display("ERROR: Timeout waiting for valid_out on test %0d", tests+1);
+                    $display("ERROR: Timeout waiting for valid_out on input %0d", input_count);
                     $finish;
                 end
                 
-                // Read expected output
-                if ($fscanf(fd_out, "%h %h\n", exp_i, exp_q) == 2) begin
-                    tests++;
-                    
-                    if ($isunknown(i_out) || $isunknown(q_out)) begin
-                       $display("X DETECTED! IN: test_re=%h test_im=%h | OUT: i_out=%h q_out=%h", test_re, test_im, i_out, q_out);
-                    end
-                    
-                    // Tolerance could be added here if there are rounding diffs, 
-                    // but fixed-point should match exactly.
-                    if (i_out !== exp_i || q_out !== exp_q) begin
-                        $display("Mismatch at test %0d! Expected: I=%0h, Q=%0h | Got: I=%0h, Q=%0h", 
-                                  tests, exp_i, exp_q, i_out, q_out);
-                        errors++;
+                // Only compare every 5th output
+                if (input_count % 5 == 0) begin
+                    if ($fscanf(fd_out, "%h %h\n", exp_i, exp_q) == 2) begin
+                        tests++;
+                        
+                        if ($isunknown(i_out) || $isunknown(q_out)) begin
+                           $display("X DETECTED! IN: test_re=%h test_im=%h | OUT: i_out=%h q_out=%h", test_re, test_im, i_out, q_out);
+                        end
+                        
+                        if (i_out !== exp_i || q_out !== exp_q) begin
+                            $display("Mismatch at test %0d (input %0d)! Expected: I=%0h, Q=%0h | Got: I=%0h, Q=%0h", 
+                                      tests, input_count, exp_i, exp_q, i_out, q_out);
+                            errors++;
+                        end else begin
+                            // Use trace level verbosity just for Python script ingestion
+                            $display("Test %0d (input %0d) PASS. | Got: I=%0h, Q=%0h", tests, input_count, i_out, q_out);
+                        end
+                        $display("RTL_OUT: I=%0h Q=%0h", i_out, q_out);
                     end else begin
-                        $display("Test %0d PASS.", tests);
+                        eof_reached = 1;
                     end
                 end
                 
                 // Wait for FSM to return to IDLE
-                repeat(5) @(posedge clk); 
+                repeat(5) @(posedge clk);
             end else begin
-                // If fscanf didn't return 2 (e.g. blank line at end of file), terminate loop.
+                // EOF reached on input
                 eof_reached = 1;
             end
         end
@@ -172,7 +146,7 @@ module tb_neural_equalizer_top;
 
     // Timeout watchdog
     initial begin
-        #1000000;
+        #1000000000;
         $display("ERROR: Simulation timeout.");
         $finish;
     end

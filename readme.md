@@ -107,7 +107,7 @@ NN_Equalizer_RTL/
 │   │   └── random_test_vectors.txt            # Random test patterns
 │   │
 │   ├── 📁 golden/                             # Golden reference outputs
-│   │   ├── expected_outputs.txt               # Expected equalizer outputs
+│   │   ├── target_voltages.txt               # Expected equalizer outputs
 │   │   ├── layer1_outputs.txt                 # Layer 1 intermediate values
 │   │   ├── layer2_outputs.txt                 # Layer 2 intermediate values
 │   │   └── layer3_outputs.txt                 # Layer 3 outputs
@@ -227,28 +227,30 @@ NN_Equalizer_RTL/
 
 ## **Key Directory Purposes**
 
-| Directory | Purpose | Critical Files |
-|-----------|---------|----------------|
-| **`rtl/`** | All synthesizable RTL code | `neural_equalizer_top.sv`, layer modules |
-| **`tb/`** | Testbenches for verification | `tb_neural_equalizer_top.sv` |
-| **`data/weights/`** | Quantized weight/bias ROMs | `L1_W.hex`, `L2_W.hex`, `L3_W.hex` |
-| **`data/golden/`** | Expected outputs for validation | `expected_outputs.txt` |
-| **`scripts/python/`** | Weight quantization & conversion | `generate_rom_files.py` |
-| **`golden_reference/`** | Python/C++ golden models | `equalizer_sim.cpp`, `keras_model.h5` |
-| **`sim/`** | Tool-specific simulation scripts | `compile.do`, `create_project.tcl` |
-| **`docs/`** | Architecture diagrams & specs | `.mermaid` diagrams, specifications |
+| Directory               | Purpose                          | Critical Files                           |
+| ----------------------- | -------------------------------- | ---------------------------------------- |
+| **`rtl/`**              | All synthesizable RTL code       | `neural_equalizer_top.sv`, layer modules |
+| **`tb/`**               | Testbenches for verification     | `tb_neural_equalizer_top.sv`             |
+| **`data/weights/`**     | Quantized weight/bias ROMs       | `L1_W.hex`, `L2_W.hex`, `L3_W.hex`       |
+| **`data/golden/`**      | Expected outputs for validation  | `target_voltages.txt`                    |
+| **`scripts/python/`**   | Weight quantization & conversion | `generate_rom_files.py`                  |
+| **`golden_reference/`** | Python/C++ golden models         | `equalizer_sim.cpp`, `keras_model.h5`    |
+| **`sim/`**              | Tool-specific simulation scripts | `compile.do`, `create_project.tcl`       |
+| **`docs/`**             | Architecture diagrams & specs    | `.mermaid` diagrams, specifications      |
 
 ---
 
 ## **Recommended File Creation Order**
 
 ### **Phase 1: Foundation (Week 1)**
+
 1. `rtl/common/fixed_point_pkg.sv`
 2. `rtl/layers/mac_unit.sv`
 3. `tb/unit_tests/tb_mac_unit.sv`
 4. `scripts/python/quantize_weights.py`
 
 ### **Phase 2: Single Layer (Week 2)**
+
 5. `rtl/layers/neuron_compute.sv`
 6. `rtl/layers/relu_activation.sv`
 7. `rtl/memory/weight_rom.sv`
@@ -256,6 +258,7 @@ NN_Equalizer_RTL/
 9. `tb/unit_tests/tb_layer1.sv`
 
 ### **Phase 3: Integration (Week 3)**
+
 10. `rtl/layers/layer2_wrapper.sv`
 11. `rtl/layers/layer3_wrapper.sv`
 12. `rtl/control/equalizer_fsm.sv`
@@ -263,6 +266,7 @@ NN_Equalizer_RTL/
 14. `rtl/output/output_interface.sv`
 
 ### **Phase 4: Top-Level (Week 4)**
+
 15. `rtl/top/neural_equalizer_top.sv`
 16. `tb/integration_tests/tb_neural_equalizer_top.sv`
 17. `scripts/python/compare_outputs.py`

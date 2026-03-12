@@ -94,12 +94,7 @@ module dense_layer
         .neuron_out (nc_neuron_out)
     );
     
-    // DEBUG TRACE
-    always_ff @(posedge clk) begin
-        if (state == S_MAC_LOOP && N_IN == 10) begin
-            $display("L1 MAC: in_idx=%0d w_addr=%0d a_in=%h b_in=%hx bias=%h acc=%hx", input_idx, w_addr, nc_a_in, nc_b_in, nc_bias, nc_acc_out);
-        end
-    end
+    // DEBUG TRACE removed
 
     // ═══════════════════════════════════════════════════════════════════
     // FSM — State Register
@@ -192,8 +187,8 @@ module dense_layer
                 // Input MUX: select input[input_idx]
                 nc_a_in = inputs[input_idx];
 
-                // Weight ROM address: input_idx * N_OUT + neuron_idx
-                w_addr = W_ADDR_W'(input_idx * N_OUT + neuron_idx);
+                // Weight ROM address: neuron_idx * N_IN + input_idx
+                w_addr = W_ADDR_W'(neuron_idx * N_IN + input_idx);
 
                 // Weight data from ROM (combinational read)
                 nc_b_in = w_data;

@@ -32,5 +32,5 @@ def format_out(in_path, out_path):
 
 base = "d:/Graduation Project/NN Equlizeer RTL/NN_Equalizer_RTL/data/stimuli/"
 format_in(base + "input_symbols.txt", base + "input_symbols_hex.txt")
-format_out(base + "expected_outputs.txt", base + "expected_outputs_hex.txt")
+format_out(base + "target_voltages.txt", base + "target_voltages_hex.txt")
 print("Done formatting stimuli")
