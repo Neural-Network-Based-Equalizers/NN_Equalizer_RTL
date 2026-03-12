@@ -2,7 +2,7 @@ import os
 
 def to_hex16(val_str):
     try:
-        val = int(val_str)
+        val = int(round(float(val_str)))
         return f"{val & 0xFFFF:04X}"
     except ValueError:
         return '0000'
