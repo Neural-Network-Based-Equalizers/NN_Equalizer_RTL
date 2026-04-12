@@ -45,3 +45,8 @@ __pycache__/
 # Build outputs
 build/
 dist/
+golden_reference/cpp/vc140.pdb
+golden_reference/cpp/bilstm_cnn_equalizer_sim.pdb
+golden_reference/cpp/bilstm_cnn_equalizer_sim.obj
+golden_reference/cpp/bilstm_cnn_equalizer_sim.ilk
+golden_reference/cpp/bilstm_cnn_equalizer_sim.exe
