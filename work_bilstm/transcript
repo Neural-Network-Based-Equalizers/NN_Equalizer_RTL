@@ -1,0 +1,23 @@
+# vsim -c -do "run -all; quit -f" work.tb_bilstm_quick 
+# Start time: 08:51:09 on May 04,2026
+# ** Note: (vsim-3812) Design is being optimized...
+# ** Warning: ../rtl_bilstm/lstm_cell.sv(25): (vopt-13314) Defaulting port 'w_rom' kind to 'var' rather than 'wire' due to default compile option setting of -svinputport=relaxed.
+# ** Warning: ../rtl_bilstm/lstm_cell.sv(26): (vopt-13314) Defaulting port 'rw_rom' kind to 'var' rather than 'wire' due to default compile option setting of -svinputport=relaxed.
+# ** Warning: ../rtl_bilstm/lstm_cell.sv(27): (vopt-13314) Defaulting port 'b_rom' kind to 'var' rather than 'wire' due to default compile option setting of -svinputport=relaxed.
+# ** Warning: ../rtl_bilstm/lstm_cell.sv(29): (vopt-13314) Defaulting port 'sigmoid_lut' kind to 'var' rather than 'wire' due to default compile option setting of -svinputport=relaxed.
+# ** Warning: ../rtl_bilstm/lstm_cell.sv(30): (vopt-13314) Defaulting port 'tanh_lut_rom' kind to 'var' rather than 'wire' due to default compile option setting of -svinputport=relaxed.
+# ** Warning: ../rtl_bilstm/lstm_cell.sv(25): (vopt-13314) Defaulting port 'w_rom' kind to 'var' rather than 'wire' due to default compile option setting of -svinputport=relaxed.
+# ** Warning: ../rtl_bilstm/lstm_cell.sv(26): (vopt-13314) Defaulting port 'rw_rom' kind to 'var' rather than 'wire' due to default compile option setting of -svinputport=relaxed.
+# ** Warning: ../rtl_bilstm/lstm_cell.sv(27): (vopt-13314) Defaulting port 'b_rom' kind to 'var' rather than 'wire' due to default compile option setting of -svinputport=relaxed.
+# ** Warning: ../rtl_bilstm/lstm_cell.sv(29): (vopt-13314) Defaulting port 'sigmoid_lut' kind to 'var' rather than 'wire' due to default compile option setting of -svinputport=relaxed.
+# ** Warning: ../rtl_bilstm/lstm_cell.sv(30): (vopt-13314) Defaulting port 'tanh_lut_rom' kind to 'var' rather than 'wire' due to default compile option setting of -svinputport=relaxed.
+# ** Warning: ../rtl_bilstm/conv1d_layer.sv(24): (vopt-13314) Defaulting port 'seq_in' kind to 'var' rather than 'wire' due to default compile option setting of -svinputport=relaxed.
+# ** Warning: ../rtl_bilstm/conv1d_layer.sv(32): (vopt-13314) Defaulting port 'w_rom' kind to 'var' rather than 'wire' due to default compile option setting of -svinputport=relaxed.
+# ** Warning: ../rtl_bilstm/conv1d_layer.sv(33): (vopt-13314) Defaulting port 'b_rom' kind to 'var' rather than 'wire' due to default compile option setting of -svinputport=relaxed.
+# ** Note: (vsim-12126) Error and warning message counts have been restored: Errors=0, Warnings=13.
+# ** License Issue: License request for intelqsimstarter feature failed
+# ** License Issue: Invalid (inconsistent) license key. (C:\flexlm\LICENSE.TXT)
+# ** Error: Failure to obtain a Verilog simulation license. Unable to checkout 'intelqsimstarter' license.
+# Error loading design
+# End time: 08:51:17 on May 04,2026, Elapsed time: 0:00:08
+# Errors: 0, Warnings: 13
