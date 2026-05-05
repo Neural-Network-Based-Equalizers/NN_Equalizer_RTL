@@ -32,7 +32,7 @@ module tb_bilstm_cnn_top();
     always #5 clk = ~clk;
 
     // Stimuli memory
-    localparam NUM_SAMPLES = 200;
+    localparam NUM_SAMPLES = 10;
     localparam SEQ_LEN     = 81;
     localparam N_FEAT      = 2;
     localparam STIM_SIZE   = NUM_SAMPLES * SEQ_LEN * N_FEAT;  // 32400

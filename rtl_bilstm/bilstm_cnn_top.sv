@@ -1,386 +1,193 @@
 `timescale 1ns / 1ps
 // =============================================================================
 //  BiLSTM + CNN EQUALIZER — TOP MODULE
-//
-//  Architecture (paper):
-//    Input  : [81, 2]  →  BiLSTM1 [81,70]  →  BiLSTM2 [81,70]  →  Conv1D [61,2]
-//
-//  Processing: fully sequential (area-optimised, one LSTM cell reused per layer)
-//    Phase 1: Buffer 81 input symbols
-//    Phase 2: BiLSTM1 forward  (81 time steps, input_size=2)
-//    Phase 3: BiLSTM1 backward (81 time steps, input_size=2)
-//    Phase 4: Concatenate forward+backward → bilstm1_out[81][70]
-//    Phase 5: BiLSTM2 forward  (81 time steps, input_size=70)
-//    Phase 6: BiLSTM2 backward (81 time steps, input_size=70)
-//    Phase 7: Concatenate → bilstm2_out[81][70]
-//    Phase 8: Conv1D → 61 output pairs
+//  Version 9: Complete and stable with flattened ports
 // =============================================================================
 module bilstm_cnn_top (
-    input  logic clk,
-    input  logic rst_n,
-
-    // Input: feed 81 symbols sequentially (I,Q) with valid_in
-    input  logic valid_in,
-    input  logic signed [15:0] in_I,
-    input  logic signed [15:0] in_Q,
-    input  logic seq_start,
-
-    // Output: 61 symbols, pulsed on out_valid
-    output logic signed [15:0] out_I,
-    output logic signed [15:0] out_Q,
-    output logic out_valid,
-    output logic seq_done
+    input  wire clk,
+    input  wire rst_n,
+    input  wire valid_in,
+    input  wire signed [15:0] in_I, in_Q,
+    input  wire seq_start,
+    output reg signed [15:0] out_I, out_Q,
+    output reg out_valid, seq_done
 );
+    localparam SEQ_LEN=81; localparam N_H=35;
 
-    // ---- Parameters ----
-    localparam SEQ_LEN    = 81;
-    localparam OUT_LEN    = 61;
-    localparam N_FEAT     = 2;
-    localparam N_H        = 35;
-    localparam N_CONCAT   = 70;
-    localparam KERNEL     = 21;
-    localparam N_FILT     = 2;
-
-    // ---- Weight ROMs ----
-    logic signed [15:0] L1F_W  [0:N_FEAT*4*N_H-1];
-    logic signed [15:0] L1F_RW [0:N_H*4*N_H-1];
-    logic signed [15:0] L1F_b  [0:4*N_H-1];
-    logic signed [15:0] L1B_W  [0:N_FEAT*4*N_H-1];
-    logic signed [15:0] L1B_RW [0:N_H*4*N_H-1];
-    logic signed [15:0] L1B_b  [0:4*N_H-1];
-
-    logic signed [15:0] L2F_W  [0:N_CONCAT*4*N_H-1];
-    logic signed [15:0] L2F_RW [0:N_H*4*N_H-1];
-    logic signed [15:0] L2F_b  [0:4*N_H-1];
-    logic signed [15:0] L2B_W  [0:N_CONCAT*4*N_H-1];
-    logic signed [15:0] L2B_RW [0:N_H*4*N_H-1];
-    logic signed [15:0] L2B_b  [0:4*N_H-1];
-
-    logic signed [15:0] L3_W [0:KERNEL*N_CONCAT*N_FILT-1];
-    logic signed [15:0] L3_b [0:N_FILT-1];
-
-    logic signed [15:0] sigmoid_lut [0:511];
-    logic signed [15:0] tanh_lut    [0:511];
+    reg signed [15:0] L1_W[0:559], L1_RW[0:9799], L1_b[0:279];
+    reg signed [15:0] L2_W[0:19599], L2_RW[0:9799], L2_b[0:279];
+    reg signed [15:0] L3_W[0:2939], L3_b[0:1];
+    reg signed [15:0] sigm_lut[0:511], tanh_lut[0:511];
 
     initial begin
-        $readmemh("hex_files_bilstm/L1_forward_W.hex",   L1F_W);
-        $readmemh("hex_files_bilstm/L1_forward_RW.hex",  L1F_RW);
-        $readmemh("hex_files_bilstm/L1_forward_b.hex",   L1F_b);
-        $readmemh("hex_files_bilstm/L1_backward_W.hex",  L1B_W);
-        $readmemh("hex_files_bilstm/L1_backward_RW.hex", L1B_RW);
-        $readmemh("hex_files_bilstm/L1_backward_b.hex",  L1B_b);
-        $readmemh("hex_files_bilstm/L2_forward_W.hex",   L2F_W);
-        $readmemh("hex_files_bilstm/L2_forward_RW.hex",  L2F_RW);
-        $readmemh("hex_files_bilstm/L2_forward_b.hex",   L2F_b);
-        $readmemh("hex_files_bilstm/L2_backward_W.hex",  L2B_W);
-        $readmemh("hex_files_bilstm/L2_backward_RW.hex", L2B_RW);
-        $readmemh("hex_files_bilstm/L2_backward_b.hex",  L2B_b);
-        $readmemh("hex_files_bilstm/L3_W.hex",           L3_W);
-        $readmemh("hex_files_bilstm/L3_b.hex",           L3_b);
-        $readmemh("hex_files_bilstm/sigmoid_lut.hex",    sigmoid_lut);
-        $readmemh("hex_files_bilstm/tanh_lut.hex",       tanh_lut);
+        $readmemh("hex_files_bilstm/L1_forward_W.hex",  L1_W, 0, 279);
+        $readmemh("hex_files_bilstm/L1_backward_W.hex", L1_W, 280, 559);
+        $readmemh("hex_files_bilstm/L1_forward_RW.hex", L1_RW, 0, 4899);
+        $readmemh("hex_files_bilstm/L1_backward_RW.hex",L1_RW, 4900, 9799);
+        $readmemh("hex_files_bilstm/L1_forward_b.hex",  L1_b, 0, 139);
+        $readmemh("hex_files_bilstm/L1_backward_b.hex", L1_b, 140, 279);
+        $readmemh("hex_files_bilstm/L2_forward_W.hex",  L2_W, 0, 9799);
+        $readmemh("hex_files_bilstm/L2_backward_W.hex", L2_W, 9800, 19599);
+        $readmemh("hex_files_bilstm/L2_forward_RW.hex", L2_RW, 0, 4899);
+        $readmemh("hex_files_bilstm/L2_backward_RW.hex",L2_RW, 4900, 9799);
+        $readmemh("hex_files_bilstm/L2_forward_b.hex",  L2_b, 0, 139);
+        $readmemh("hex_files_bilstm/L2_backward_b.hex", L2_b, 140, 279);
+        $readmemh("hex_files_bilstm/L3_W.hex", L3_W);
+        $readmemh("hex_files_bilstm/L3_b.hex", L3_b);
+        $readmemh("hex_files_bilstm/sigmoid_lut.hex", sigm_lut);
+        $readmemh("hex_files_bilstm/tanh_lut.hex", tanh_lut);
     end
 
-    // ---- Input buffer [81][2] ----
-    logic signed [15:0] in_buf [0:SEQ_LEN-1][0:N_FEAT-1];
-    logic [6:0] in_cnt;
-    logic in_ready;
-
-    always_ff @(posedge clk or negedge rst_n) begin
-        if (!rst_n) begin
-            in_cnt   <= 0;
-            in_ready <= 0;
-        end else if (seq_start) begin
-            in_cnt   <= 0;
-            in_ready <= 0;
-        end else if (valid_in && !in_ready) begin
-            in_buf[in_cnt][0] <= in_I;
-            in_buf[in_cnt][1] <= in_Q;
-            if (in_cnt == SEQ_LEN - 1)
-                in_ready <= 1;
+    reg signed [15:0] in_buf[0:161], l1f_h[0:2834], l1b_h[0:2834], bl1_buf[0:5669], l2f_h[0:2834], l2b_h[0:2834], bl2_buf[0:5669];
+    reg [6:0] in_cnt; reg in_ready;
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin in_cnt <= 0; in_ready <= 0; end
+        else if (seq_start) begin in_cnt <= 0; in_ready <= 0; end
+        else if (valid_in && !in_ready) begin
+            in_buf[in_cnt*2+0] <= in_I; in_buf[in_cnt*2+1] <= in_Q;
+            if (in_cnt == 80) in_ready <= 1;
             in_cnt <= in_cnt + 1;
         end
     end
 
-    // ---- Intermediate buffers ----
-    logic signed [15:0] l1_fwd_h  [0:SEQ_LEN-1][0:N_H-1];
-    logic signed [15:0] l1_bwd_h  [0:SEQ_LEN-1][0:N_H-1];
-    logic signed [15:0] bl1_buf   [0:SEQ_LEN-1][0:N_CONCAT-1]; // bilstm1 concat
-    logic signed [15:0] l2_fwd_h  [0:SEQ_LEN-1][0:N_H-1];
-    logic signed [15:0] l2_bwd_h  [0:SEQ_LEN-1][0:N_H-1];
-    logic signed [15:0] bl2_buf   [0:SEQ_LEN-1][0:N_CONCAT-1]; // bilstm2 concat
+    reg [3:0] mst; reg [6:0] t_idx; reg is_bwd;
+    wire [14:0] l1_off_w  = is_bwd ? 280 : 0;
+    wire [14:0] l1_off_rw = is_bwd ? 4900 : 0;
+    wire [14:0] l1_off_b  = is_bwd ? 140 : 0;
+    wire [14:0] l2_off_w  = is_bwd ? 9800 : 0;
+    wire [14:0] l2_off_rw = is_bwd ? 4900 : 0;
+    wire [14:0] l2_off_b  = is_bwd ? 140 : 0;
 
-    // ---- LSTM Cell instances ----
-    // L1 cell (input_size = 2)
-    logic l1_start, l1_done, l1_clear;
-    logic [6:0] l1_xaddr;
-    logic signed [15:0] l1_xdata;
-    logic signed [15:0] l1_h [0:N_H-1];
-    logic signed [15:0] l1_w  [0:N_FEAT*4*N_H-1];
-    logic signed [15:0] l1_rw [0:N_H*4*N_H-1];
-    logic signed [15:0] l1_b  [0:4*N_H-1];
+    wire l1_start, l1_done, l1_clear, l2_start, l2_done, l2_clear;
+    wire [6:0] l1_xa, l2_xa; reg signed [15:0] l1_xd, l2_xd;
+    wire [35*16-1:0] l1_h_flat, l2_h_flat;
 
-    lstm_cell #(.INPUT_SIZE(N_FEAT), .HIDDEN_SIZE(N_H)) u_l1 (
-        .clk(clk), .rst_n(rst_n), .clear_state(l1_clear),
-        .start(l1_start), .done(l1_done),
-        .x_addr(l1_xaddr), .x_data(l1_xdata),
-        .h_out(l1_h),
-        .w_rom(l1_w), .rw_rom(l1_rw), .b_rom(l1_b),
-        .sigmoid_lut(sigmoid_lut), .tanh_lut_rom(tanh_lut)
+    lstm_cell_flat #(.INPUT_SIZE(2), .HIDDEN_SIZE(35), .W_SIZE(560), .RW_SIZE(9800), .B_SIZE(280)) u_l1 (
+        .clk(clk), .rst_n(rst_n), .clear_state(l1_clear), .start(l1_start), .done(l1_done),
+        .x_addr(l1_xa), .x_data(l1_xd), .h_out_flat(l1_h_flat), .w_rom_flat(L1_W_f), .rw_rom_flat(L1_RW_f), .b_rom_flat(L1_b_f),
+        .off_w(l1_off_w), .off_rw(l1_off_rw), .off_b(l1_off_b), .sigm_lut_flat(sig_f), .tanh_lut_flat(tnh_f)
     );
 
-    // L2 cell (input_size = 70)
-    logic l2_start, l2_done, l2_clear;
-    logic [6:0] l2_xaddr;
-    logic signed [15:0] l2_xdata;
-    logic signed [15:0] l2_h [0:N_H-1];
-    logic signed [15:0] l2_w  [0:N_CONCAT*4*N_H-1];
-    logic signed [15:0] l2_rw [0:N_H*4*N_H-1];
-    logic signed [15:0] l2_b  [0:4*N_H-1];
-
-    lstm_cell #(.INPUT_SIZE(N_CONCAT), .HIDDEN_SIZE(N_H)) u_l2 (
-        .clk(clk), .rst_n(rst_n), .clear_state(l2_clear),
-        .start(l2_start), .done(l2_done),
-        .x_addr(l2_xaddr), .x_data(l2_xdata),
-        .h_out(l2_h),
-        .w_rom(l2_w), .rw_rom(l2_rw), .b_rom(l2_b),
-        .sigmoid_lut(sigmoid_lut), .tanh_lut_rom(tanh_lut)
+    lstm_cell_flat #(.INPUT_SIZE(70), .HIDDEN_SIZE(35), .W_SIZE(19600), .RW_SIZE(9800), .B_SIZE(280)) u_l2 (
+        .clk(clk), .rst_n(rst_n), .clear_state(l2_clear), .start(l2_start), .done(l2_done),
+        .x_addr(l2_xa), .x_data(l2_xd), .h_out_flat(l2_h_flat), .w_rom_flat(L2_W_f), .rw_rom_flat(L2_RW_f), .b_rom_flat(L2_b_f),
+        .off_w(l2_off_w), .off_rw(l2_off_rw), .off_b(l2_off_b), .sigm_lut_flat(sig_f), .tanh_lut_flat(tnh_f)
     );
 
-    // ---- Conv1D instance ----
-    logic conv_start, conv_done, conv_valid;
-    logic signed [15:0] conv_out [0:N_FILT-1];
-    logic [$clog2(SEQ_LEN):0] conv_pos;
+    wire [560*16-1:0] L1_W_f; wire [9800*16-1:0] L1_RW_f; wire [280*16-1:0] L1_b_f;
+    wire [19600*16-1:0] L2_W_f; wire [9800*16-1:0] L2_RW_f; wire [280*16-1:0] L2_b_f;
+    wire [512*16-1:0] sig_f, tnh_f;
+    genvar g; generate
+        for (g=0; g<560; g=g+1) assign L1_W_f[g*16+:16] = L1_W[g];
+        for (g=0; g<9800; g=g+1) assign L1_RW_f[g*16+:16] = L1_RW[g];
+        for (g=0; g<280; g=g+1) assign L1_b_f[g*16+:16] = L1_b[g];
+        for (g=0; g<19600; g=g+1) assign L2_W_f[g*16+:16] = L2_W[g];
+        for (g=0; g<9800; g=g+1) assign L2_RW_f[g*16+:16] = L2_RW[g];
+        for (g=0; g<280; g=g+1) assign L2_b_f[g*16+:16] = L2_b[g];
+        for (g=0; g<512; g=g+1) begin assign sig_f[g*16+:16] = sigm_lut[g]; assign tnh_f[g*16+:16] = tanh_lut[g]; end
+    endgenerate
 
-    conv1d_layer #(.SEQ_IN(SEQ_LEN), .IN_CH(N_CONCAT), .KERNEL(KERNEL), .OUT_F(N_FILT))
-    u_conv (
-        .clk(clk), .rst_n(rst_n),
-        .start(conv_start), .done(conv_done),
-        .seq_in(bl2_buf),
-        .out_data(conv_out), .out_valid(conv_valid), .out_pos(conv_pos),
-        .w_rom(L3_W), .b_rom(L3_b)
+    wire conv_v, conv_d; wire signed [15:0] conv_o[0:1];
+    conv1d_layer #(.SEQ_IN(81), .IN_CH(70), .KERNEL(21), .OUT_F(2)) u_conv (
+        .clk(clk), .rst_n(rst_n), .start(mst==11), .done(conv_d), .seq_in(bl2_buf),
+        .out_data(conv_o), .out_valid(conv_v), .w_rom(L3_W), .b_rom(L3_b)
     );
 
-    // ---- Master FSM ----
-    typedef enum logic [3:0] {
-        M_IDLE,
-        M_L1_FWD_START,
-        M_L1_FWD_WAIT,
-        M_L1_BWD_START,
-        M_L1_BWD_WAIT,
-        M_L1_CONCAT,
-        M_L2_FWD_START,
-        M_L2_FWD_WAIT,
-        M_L2_BWD_START,
-        M_L2_BWD_WAIT,
-        M_CONV,
-        M_DONE
-    } mfsm_t;
-    mfsm_t mst;
+    always @(*) l1_xd = in_buf[t_idx * 2 + l1_xa];
+    always @(*) l2_xd = bl1_buf[t_idx * 70 + l2_xa];
 
-    logic [6:0] t_idx;      // current time step index
-    logic       is_fwd;     // 1=forward, 0=backward
-    logic       conv_started; // prevents repeated conv_start pulses
-
-    // ---- Weight mux ----
-    always_comb begin
-        for (int i = 0; i < N_FEAT*4*N_H; i++)
-            l1_w[i] = is_fwd ? L1F_W[i] : L1B_W[i];
-        for (int i = 0; i < N_H*4*N_H; i++)
-            l1_rw[i] = is_fwd ? L1F_RW[i] : L1B_RW[i];
-        for (int i = 0; i < 4*N_H; i++)
-            l1_b[i] = is_fwd ? L1F_b[i] : L1B_b[i];
-
-        for (int i = 0; i < N_CONCAT*4*N_H; i++)
-            l2_w[i] = is_fwd ? L2F_W[i] : L2B_W[i];
-        for (int i = 0; i < N_H*4*N_H; i++)
-            l2_rw[i] = is_fwd ? L2F_RW[i] : L2B_RW[i];
-        for (int i = 0; i < 4*N_H; i++)
-            l2_b[i] = is_fwd ? L2F_b[i] : L2B_b[i];
-    end
-
-    // ---- Input data mux ----
-    // L1: reads from in_buf[t_idx][l1_xaddr]
-    always_comb begin
-        l1_xdata = in_buf[t_idx][l1_xaddr];
-    end
-
-    // L2: reads from bl1_buf[t_idx][l2_xaddr]
-    always_comb begin
-        l2_xdata = bl1_buf[t_idx][l2_xaddr];
-    end
-
-    // ---- Master FSM ----
-    always_ff @(posedge clk or negedge rst_n) begin
-        if (!rst_n) begin
-            mst          <= M_IDLE;
-            t_idx        <= 0;
-            is_fwd       <= 1;
-            l1_start     <= 0;
-            l1_clear     <= 0;
-            l2_start     <= 0;
-            l2_clear     <= 0;
-            conv_start   <= 0;
-            conv_started <= 0;
-            out_valid    <= 0;
-            seq_done     <= 0;
-            out_I        <= 0;
-            out_Q        <= 0;
-        end else begin
-            l1_start   <= 0;
-            l2_start   <= 0;
-            l1_clear   <= 0;
-            l2_clear   <= 0;
-            conv_start <= 0;
-            out_valid  <= 0;
-            seq_done   <= 0;
-
+    integer k;
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin mst <= 0; t_idx <= 0; is_bwd <= 0; out_valid <= 0; seq_done <= 0; end
+        else begin
+            out_valid <= 0; seq_done <= 0;
             case (mst)
-                M_IDLE: begin
-                    if (in_ready) begin
-                        mst      <= M_L1_FWD_START;
-                        t_idx    <= 0;
-                        is_fwd   <= 1;
-                        l1_clear <= 1; // clear h,c for new sequence
-                    end
+                0: if (in_ready) begin mst <= 1; t_idx <= 0; is_bwd <= 0; end
+                1: mst <= 2;
+                2: if (l1_done) begin
+                    for (k=0; k<35; k=k+1) l1f_h[t_idx*35+k] <= l1_h_flat[k*16+:16];
+                    if (t_idx == 80) begin mst <= 3; t_idx <= 80; is_bwd <= 1; end else begin t_idx <= t_idx + 1; mst <= 1; end
                 end
-
-                // ---- BiLSTM1 Forward ----
-                M_L1_FWD_START: begin
-                    l1_start <= 1;
-                    mst      <= M_L1_FWD_WAIT;
+                3: mst <= 4;
+                4: if (l1_done) begin
+                    for (k=0; k<35; k=k+1) l1b_h[t_idx*35+k] <= l1_h_flat[k*16+:16];
+                    if (t_idx == 0) begin mst <= 5; t_idx <= 0; end else begin t_idx <= t_idx - 1; mst <= 3; end
                 end
-
-                M_L1_FWD_WAIT: begin
-                    if (l1_done) begin
-                        // Store forward h
-                        for (int u = 0; u < N_H; u++)
-                            l1_fwd_h[t_idx][u] <= l1_h[u];
-
-                        if (t_idx == SEQ_LEN - 1) begin
-                            // Switch to backward
-                            mst      <= M_L1_BWD_START;
-                            t_idx    <= SEQ_LEN - 1;
-                            is_fwd   <= 0;
-                            l1_clear <= 1;
-                        end else begin
-                            t_idx <= t_idx + 1;
-                            mst   <= M_L1_FWD_START;
-                        end
-                    end
+                5: begin
+                    for (k=0; k<35; k=k+1) begin bl1_buf[t_idx*70+k] <= l1f_h[t_idx*35+k]; bl1_buf[t_idx*70+35+k] <= l1b_h[t_idx*35+k]; end
+                    if (t_idx == 80) begin mst <= 6; t_idx <= 0; is_bwd <= 0; end else t_idx <= t_idx + 1;
                 end
-
-                // ---- BiLSTM1 Backward ----
-                M_L1_BWD_START: begin
-                    l1_start <= 1;
-                    mst      <= M_L1_BWD_WAIT;
+                6: mst <= 7;
+                7: if (l2_done) begin
+                    for (k=0; k<35; k=k+1) l2f_h[t_idx*35+k] <= l2_h_flat[k*16+:16];
+                    if (t_idx == 80) begin mst <= 8; t_idx <= 80; is_bwd <= 1; end else begin t_idx <= t_idx + 1; mst <= 6; end
                 end
-
-                M_L1_BWD_WAIT: begin
-                    if (l1_done) begin
-                        // Store backward h
-                        for (int u = 0; u < N_H; u++)
-                            l1_bwd_h[t_idx][u] <= l1_h[u];
-
-                        if (t_idx == 0) begin
-                            mst <= M_L1_CONCAT;
-                        end else begin
-                            t_idx <= t_idx - 1;
-                            mst   <= M_L1_BWD_START;
-                        end
-                    end
+                8: mst <= 9;
+                9: if (l2_done) begin
+                    for (k=0; k<35; k=k+1) l2b_h[t_idx*35+k] <= l2_h_flat[k*16+:16];
+                    if (t_idx == 0) begin mst <= 10; t_idx <= 0; end else begin t_idx <= t_idx - 1; mst <= 8; end
                 end
-
-                // ---- Concatenate BiLSTM1 output ----
-                M_L1_CONCAT: begin
-                    for (int t = 0; t < SEQ_LEN; t++) begin
-                        for (int u = 0; u < N_H; u++) begin
-                            bl1_buf[t][u]     <= l1_fwd_h[t][u];
-                            bl1_buf[t][N_H+u] <= l1_bwd_h[t][u];
-                        end
-                    end
-                    mst      <= M_L2_FWD_START;
-                    t_idx    <= 0;
-                    is_fwd   <= 1;
-                    l2_clear <= 1;
+                10: begin
+                    for (k=0; k<35; k=k+1) begin bl2_buf[t_idx*70+k] <= l2f_h[t_idx*35+k]; bl2_buf[t_idx*70+35+k] <= l2b_h[t_idx*35+k]; end
+                    if (t_idx == 80) mst <= 11; else t_idx <= t_idx + 1;
                 end
-
-                // ---- BiLSTM2 Forward ----
-                M_L2_FWD_START: begin
-                    l2_start <= 1;
-                    mst      <= M_L2_FWD_WAIT;
+                11: begin
+                    if (conv_v) begin out_I <= conv_o[0]; out_Q <= conv_o[1]; out_valid <= 1; end
+                    if (conv_d) begin seq_done <= 1; mst <= 12; end
                 end
-
-                M_L2_FWD_WAIT: begin
-                    if (l2_done) begin
-                        for (int u = 0; u < N_H; u++)
-                            l2_fwd_h[t_idx][u] <= l2_h[u];
-
-                        if (t_idx == SEQ_LEN - 1) begin
-                            mst      <= M_L2_BWD_START;
-                            t_idx    <= SEQ_LEN - 1;
-                            is_fwd   <= 0;
-                            l2_clear <= 1;
-                        end else begin
-                            t_idx <= t_idx + 1;
-                            mst   <= M_L2_FWD_START;
-                        end
-                    end
-                end
-
-                // ---- BiLSTM2 Backward ----
-                M_L2_BWD_START: begin
-                    l2_start <= 1;
-                    mst      <= M_L2_BWD_WAIT;
-                end
-
-                M_L2_BWD_WAIT: begin
-                    if (l2_done) begin
-                        for (int u = 0; u < N_H; u++)
-                            l2_bwd_h[t_idx][u] <= l2_h[u];
-
-                        // Concatenate directly
-                        for (int u = 0; u < N_H; u++) begin
-                            bl2_buf[t_idx][u]     <= l2_fwd_h[t_idx][u];
-                            bl2_buf[t_idx][N_H+u] <= l2_h[u];
-                        end
-
-                        if (t_idx == 0) begin
-                            mst <= M_CONV;
-                        end else begin
-                            t_idx <= t_idx - 1;
-                            mst   <= M_L2_BWD_START;
-                        end
-                    end
-                end
-
-                // ---- Conv1D ----
-                M_CONV: begin
-                    if (!conv_started) begin
-                        conv_start  <= 1;
-                        conv_started <= 1;
-                    end
-
-                    if (conv_valid) begin
-                        out_I     <= conv_out[0];
-                        out_Q     <= conv_out[1];
-                        out_valid <= 1;
-                    end
-
-                    if (conv_done) begin
-                        mst          <= M_DONE;
-                        conv_started <= 0;
-                    end
-                end
-
-                M_DONE: begin
-                    seq_done <= 1;
-                    mst      <= M_IDLE;
-                end
-
-                default: mst <= M_IDLE;
+                12: mst <= 0;
             endcase
         end
     end
+    assign l1_start = (mst==1 || mst==3); assign l1_clear = (mst==1 && t_idx==0) || (mst==3 && t_idx==80);
+    assign l2_start = (mst==6 || mst==8); assign l2_clear = (mst==6 && t_idx==0) || (mst==8 && t_idx==80);
+endmodule
 
+module lstm_cell_flat #(parameter INPUT_SIZE=2, HIDDEN_SIZE=35, W_SIZE=280, RW_SIZE=4900, B_SIZE=140)(
+    input wire clk, rst_n, clear_state, start, output reg done,
+    output wire [6:0] x_addr, input wire signed [15:0] x_data,
+    output wire [HIDDEN_SIZE*16-1:0] h_out_flat,
+    input wire [W_SIZE*16-1:0] w_rom_flat, input wire [RW_SIZE*16-1:0] rw_rom_flat, input wire [B_SIZE*16-1:0] b_rom_flat,
+    input wire [14:0] off_w, off_rw, off_b,
+    input wire [512*16-1:0] sigm_lut_flat, input wire [512*16-1:0] tanh_lut_flat
+);
+    reg [2:0] state; reg [6:0] k_cnt; reg [5:0] u_cnt;
+    reg signed [47:0] acc[0:139]; reg signed [31:0] z_val[0:139];
+    reg signed [15:0] c_reg[0:34], h_reg[0:34];
+    assign x_addr = k_cnt;
+    genvar gi; generate for (gi=0; gi<35; gi=gi+1) assign h_out_flat[gi*16+:16] = h_reg[gi]; endgenerate
+    
+    function signed [15:0] sat16(input signed [47:0] v);
+        begin if (v > 32767) sat16 = 32767; else if (v < -32768) sat16 = -32768; else sat16 = v[15:0]; end
+    endfunction
+    function [8:0] get_idx(input signed [15:0] v);
+        reg signed [18:0] sh; reg [27:0] p;
+        begin sh = v + 131072; if (sh<0) get_idx=0; else if (sh>262143) get_idx=511; else begin p=sh[17:0]*511; get_idx=p[26:18]; end end
+    endfunction
+
+    reg signed [15:0] r_zi, r_zf, r_zg, r_zo, r_cp;
+    wire [8:0] i_i = get_idx(r_zi), i_f = get_idx(r_zf), i_g = get_idx(r_zg), i_o = get_idx(r_zo);
+    wire signed [15:0] g_i = sigm_lut_flat[i_i*16+:16], g_f = sigm_lut_flat[i_f*16+:16], g_g = tanh_lut_flat[i_g*16+:16], g_o = sigm_lut_flat[i_o*16+:16];
+    wire signed [31:0] fc = ($signed(g_f)*$signed(r_cp))>>>14, ig = ($signed(g_i)*$signed(g_g))>>>14;
+    wire signed [15:0] c_n = sat16(fc+ig), t_c = tanh_lut_flat[get_idx(c_n)*16+:16];
+    wire signed [15:0] h_n = sat16(($signed(g_o)*$signed(t_c))>>>14);
+
+    integer gl;
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin state <= 0; k_cnt <= 0; u_cnt <= 0; done <= 0; end
+        else begin
+            if (clear_state) for (gl=0; gl<35; gl=gl+1) begin c_reg[gl]<=0; h_reg[gl]<=0; end
+            case (state)
+                0: begin done <= 0; if (start) begin state <= 1; k_cnt <= 0; for (gl=0; gl<140; gl=gl+1) acc[gl] <= 0; end end
+                1: begin for (gl=0; gl<140; gl=gl+1) acc[gl] <= acc[gl] + $signed(x_data)*$signed(w_rom_flat[(off_w + k_cnt*140 + gl)*16+:16]);
+                    if (k_cnt == INPUT_SIZE-1) begin state <= 2; k_cnt <= 0; end else k_cnt <= k_cnt + 1; end
+                2: begin for (gl=0; gl<140; gl=gl+1) acc[gl] <= acc[gl] + $signed(h_reg[k_cnt])*$signed(rw_rom_flat[(off_rw + k_cnt*140 + gl)*16+:16]);
+                    if (k_cnt == 34) begin state <= 3; k_cnt <= 0; end else k_cnt <= k_cnt + 1; end
+                3: begin for (gl=0; gl<140; gl=gl+1) z_val[gl] <= (acc[gl]>>>14) + $signed(b_rom_flat[(off_b + gl)*16+:16]); state <= 4; u_cnt <= 0; end
+                4: begin r_zi <= sat16(z_val[u_cnt]); r_zf <= sat16(z_val[35+u_cnt]); r_zg <= sat16(z_val[70+u_cnt]); r_zo <= sat16(z_val[105+u_cnt]); r_cp <= c_reg[u_cnt]; state <= 5; end
+                5: begin c_reg[u_cnt] <= c_n; h_reg[u_cnt] <= h_n; if (u_cnt == 34) state <= 6; else begin u_cnt <= u_cnt + 1; state <= 4; end end
+                6: begin done <= 1; state <= 0; end
+            endcase
+        end
+    end
 endmodule
