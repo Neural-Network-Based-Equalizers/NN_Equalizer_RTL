@@ -62,18 +62,6 @@ module bilstm_cnn_top (
     wire [6:0] l1_xa, l2_xa; reg signed [15:0] l1_xd, l2_xd;
     wire [35*16-1:0] l1_h_flat, l2_h_flat;
 
-    lstm_cell_flat #(.INPUT_SIZE(2), .HIDDEN_SIZE(35), .W_SIZE(560), .RW_SIZE(9800), .B_SIZE(280)) u_l1 (
-        .clk(clk), .rst_n(rst_n), .clear_state(l1_clear), .start(l1_start), .done(l1_done),
-        .x_addr(l1_xa), .x_data(l1_xd), .h_out_flat(l1_h_flat), .w_rom_flat(L1_W_f), .rw_rom_flat(L1_RW_f), .b_rom_flat(L1_b_f),
-        .off_w(l1_off_w), .off_rw(l1_off_rw), .off_b(l1_off_b), .sigm_lut_flat(sig_f), .tanh_lut_flat(tnh_f)
-    );
-
-    lstm_cell_flat #(.INPUT_SIZE(70), .HIDDEN_SIZE(35), .W_SIZE(19600), .RW_SIZE(9800), .B_SIZE(280)) u_l2 (
-        .clk(clk), .rst_n(rst_n), .clear_state(l2_clear), .start(l2_start), .done(l2_done),
-        .x_addr(l2_xa), .x_data(l2_xd), .h_out_flat(l2_h_flat), .w_rom_flat(L2_W_f), .rw_rom_flat(L2_RW_f), .b_rom_flat(L2_b_f),
-        .off_w(l2_off_w), .off_rw(l2_off_rw), .off_b(l2_off_b), .sigm_lut_flat(sig_f), .tanh_lut_flat(tnh_f)
-    );
-
     wire [560*16-1:0] L1_W_f; wire [9800*16-1:0] L1_RW_f; wire [280*16-1:0] L1_b_f;
     wire [19600*16-1:0] L2_W_f; wire [9800*16-1:0] L2_RW_f; wire [280*16-1:0] L2_b_f;
     wire [512*16-1:0] sig_f, tnh_f;
@@ -86,6 +74,18 @@ module bilstm_cnn_top (
         for (g=0; g<280; g=g+1) assign L2_b_f[g*16+:16] = L2_b[g];
         for (g=0; g<512; g=g+1) begin assign sig_f[g*16+:16] = sigm_lut[g]; assign tnh_f[g*16+:16] = tanh_lut[g]; end
     endgenerate
+
+    lstm_cell_flat #(.INPUT_SIZE(2), .HIDDEN_SIZE(35), .W_SIZE(560), .RW_SIZE(9800), .B_SIZE(280)) u_l1 (
+        .clk(clk), .rst_n(rst_n), .clear_state(l1_clear), .start(l1_start), .done(l1_done),
+        .x_addr(l1_xa), .x_data(l1_xd), .h_out_flat(l1_h_flat), .w_rom_flat(L1_W_f), .rw_rom_flat(L1_RW_f), .b_rom_flat(L1_b_f),
+        .off_w(l1_off_w), .off_rw(l1_off_rw), .off_b(l1_off_b), .sigm_lut_flat(sig_f), .tanh_lut_flat(tnh_f)
+    );
+
+    lstm_cell_flat #(.INPUT_SIZE(70), .HIDDEN_SIZE(35), .W_SIZE(19600), .RW_SIZE(9800), .B_SIZE(280)) u_l2 (
+        .clk(clk), .rst_n(rst_n), .clear_state(l2_clear), .start(l2_start), .done(l2_done),
+        .x_addr(l2_xa), .x_data(l2_xd), .h_out_flat(l2_h_flat), .w_rom_flat(L2_W_f), .rw_rom_flat(L2_RW_f), .b_rom_flat(L2_b_f),
+        .off_w(l2_off_w), .off_rw(l2_off_rw), .off_b(l2_off_b), .sigm_lut_flat(sig_f), .tanh_lut_flat(tnh_f)
+    );
 
     wire conv_v, conv_d; wire signed [15:0] conv_o[0:1];
     conv1d_layer #(.SEQ_IN(81), .IN_CH(70), .KERNEL(21), .OUT_F(2)) u_conv (

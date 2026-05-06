@@ -7,6 +7,8 @@ REM ============================================================================
 set SIM=%1
 if "%SIM%"=="" set SIM=questa
 
+
+
 set ROOT=%~dp0..
 set RTL_DIR=%ROOT%\rtl_bilstm
 set TB_DIR=%ROOT%\tb
@@ -27,8 +29,13 @@ if not exist "%HEX_DIR%\sigmoid_lut.hex" (
 )
 
 REM Step 2: Compile and simulate
-if "%SIM%"=="questa" (
-    echo [2/3] Compiling with QuestaSim...
+set "USE_VLOG="
+if "%SIM%"=="questa"   set USE_VLOG=1
+if "%SIM%"=="modelsim" set USE_VLOG=1
+
+if defined USE_VLOG (
+
+    echo [2/3] Compiling with %SIM%...
     if not exist "%WORK_DIR%" mkdir "%WORK_DIR%"
     cd /d "%WORK_DIR%"
     vlib work 2>nul
@@ -49,9 +56,10 @@ if "%SIM%"=="questa" (
     vvp sim_bilstm.vvp
 ) else (
     echo Unknown simulator: %SIM%
-    echo Usage: run_sim.bat [questa^|iverilog]
+    echo Usage: run_sim.bat [questa^|modelsim^|iverilog]
     goto :end
 )
+
 
 echo ============================================================
 echo  Simulation complete!

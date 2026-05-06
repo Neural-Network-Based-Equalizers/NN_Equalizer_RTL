@@ -32,7 +32,7 @@ module tb_bilstm_cnn_top();
     always #5 clk = ~clk;
 
     // Stimuli memory
-    localparam NUM_SAMPLES = 10;
+    localparam NUM_SAMPLES = 20;
     localparam SEQ_LEN     = 81;
     localparam N_FEAT      = 2;
     localparam STIM_SIZE   = NUM_SAMPLES * SEQ_LEN * N_FEAT;  // 32400
@@ -56,7 +56,7 @@ module tb_bilstm_cnn_top();
         $readmemh("hex_files_bilstm/input_stimuli.hex", stim_mem);
         $readmemh("hex_files_bilstm/expected_outputs.hex", exp_mem);
 
-        out_file = $fopen("sim_data/rtl_bilstm_output.txt", "w");
+        out_file = $fopen("sim_data/weights_bilstm/rtl_bilstm_output.txt", "w");
         if (out_file == 0) begin
             $display("[ERR] Cannot open output file");
             $finish;
@@ -122,7 +122,7 @@ module tb_bilstm_cnn_top();
         $display("  Total outputs:  %0d", total_outputs);
         $display("  Matches:        %0d", match_cnt);
         $display("  Mismatches:     %0d", mismatch_cnt);
-        $display("  Output file:    sim_data/rtl_bilstm_output.txt");
+        $display("  Output file:    sim_data/weights_bilstm/rtl_bilstm_output.txt");
         $display("=============================================================");
         $finish;
     end
