@@ -1,5 +1,5 @@
 # vsim -c -do "run -all; quit -f" work_bilstm.tb_bilstm_cnn_top 
-# Start time: 18:13:14 on May 06,2026
+# Start time: 21:34:42 on May 06,2026
 # Loading sv_std.std
 # Loading work_bilstm.tb_bilstm_cnn_top
 # Loading work_bilstm.bilstm_cnn_top
@@ -9,27 +9,38 @@
 #    Time: 0 ps  Iteration: 0  Instance: /tb_bilstm_cnn_top/DUT/u_conv File: D:/Graduation Project/NN Equlizeer RTL/NN_Equalizer_RTL/scripts/../rtl_bilstm/bilstm_cnn_top.sv Line: 91
 # ** Warning: (vsim-3722) D:/Graduation Project/NN Equlizeer RTL/NN_Equalizer_RTL/scripts/../rtl_bilstm/bilstm_cnn_top.sv(91): [TFMPC] - Missing connection for port 'out_pos'.
 # run -all
-# ** Warning: (vsim-PLI-3407) Too many data words read on line 8101 of file "hex_files_bilstm/input_stimuli.hex". (Current address [8100], address range [0:8099])    : D:/Graduation Project/NN Equlizeer RTL/NN_Equalizer_RTL/scripts/../tb/tb_bilstm_cnn_top.sv(56)
-#    Time: 0 ps  Iteration: 0  Instance: /tb_bilstm_cnn_top
-# ** Warning: (vsim-PLI-3407) Too many data words read on line 6101 of file "hex_files_bilstm/expected_outputs.hex". (Current address [6100], address range [0:6099])    : D:/Graduation Project/NN Equlizeer RTL/NN_Equalizer_RTL/scripts/../tb/tb_bilstm_cnn_top.sv(57)
-#    Time: 0 ps  Iteration: 0  Instance: /tb_bilstm_cnn_top
 # =============================================================
 #   BiLSTM+CNN Equalizer RTL Testbench
-#   Samples: 50, Seq: 81, Out: 61
+#   Samples: 200, Seq: 81, Out: 61
 # =============================================================
-#   [1/50] done
-#   [10/50] done
-#   [20/50] done
-#   [30/50] done
-#   [40/50] done
-#   [50/50] done
+#   [1/200] done
+#   [10/200] done
+#   [20/200] done
+#   [30/200] done
+#   [40/200] done
+#   [50/200] done
+#   [60/200] done
+#   [70/200] done
+#   [80/200] done
+#   [90/200] done
+#   [100/200] done
+#   [110/200] done
+#   [120/200] done
+#   [130/200] done
+#   [140/200] done
+#   [150/200] done
+#   [160/200] done
+#   [170/200] done
+#   [180/200] done
+#   [190/200] done
+#   [200/200] done
 # =============================================================
-#   Total outputs:  1482
+#   Total outputs:  5832
 #   Matches:        0
-#   Mismatches:     1482
+#   Mismatches:     5832
 #   Output file:    sim_data/weights_bilstm/rtl_bilstm_output.txt
 # =============================================================
 # ** Note: $finish    : D:/Graduation Project/NN Equlizeer RTL/NN_Equalizer_RTL/scripts/../tb/tb_bilstm_cnn_top.sv(136)
-#    Time: 45399925 ns  Iteration: 1  Instance: /tb_bilstm_cnn_top
-# End time: 18:15:36 on May 06,2026, Elapsed time: 0:02:22
-# Errors: 0, Warnings: 4
+#    Time: 180182425 ns  Iteration: 1  Instance: /tb_bilstm_cnn_top
+# End time: 21:44:36 on May 06,2026, Elapsed time: 0:09:54
+# Errors: 0, Warnings: 2

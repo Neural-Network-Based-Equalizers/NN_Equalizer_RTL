@@ -10,7 +10,7 @@ cModel Technology
 Z0 dD:/Graduation Project/NN Equlizeer RTL/NN_Equalizer_RTL
 vbilstm_cnn_top
 Z1 DXx6 sv_std 3 std 0 22 VYECXdT12H8WgbUP_5Y6:3
-Z2 !s110 1778080393
+Z2 !s110 1778092481
 !i10b 1
 !s100 P^6=ilPBDlQGmlY=iiUFW0
 Z3 !s11b Dg1SIo80bB@j0V0VzS_@n1
@@ -21,13 +21,13 @@ R0
 Z5 w1778075319
 Z6 8D:\Graduation Project\NN Equlizeer RTL\NN_Equalizer_RTL\scripts\..\rtl_bilstm\bilstm_cnn_top.sv
 Z7 FD:\Graduation Project\NN Equlizeer RTL\NN_Equalizer_RTL\scripts\..\rtl_bilstm\bilstm_cnn_top.sv
-!i122 3
+!i122 4
 L0 6 139
 Z8 OV;L;2020.1;71
 r1
 !s85 0
 31
-Z9 !s108 1778080392.000000
+Z9 !s108 1778092480.000000
 !s107 D:\Graduation Project\NN Equlizeer RTL\NN_Equalizer_RTL\scripts\..\tb\tb_bilstm_cnn_top.sv|D:\Graduation Project\NN Equlizeer RTL\NN_Equalizer_RTL\scripts\..\rtl_bilstm\bilstm_cnn_top.sv|D:\Graduation Project\NN Equlizeer RTL\NN_Equalizer_RTL\scripts\..\rtl_bilstm\conv1d_layer.sv|D:\Graduation Project\NN Equlizeer RTL\NN_Equalizer_RTL\scripts\..\rtl_bilstm\lstm_cell.sv|
 Z10 !s90 -work|work_bilstm|-sv|D:\Graduation Project\NN Equlizeer RTL\NN_Equalizer_RTL\scripts\..\rtl_bilstm\lstm_cell.sv|D:\Graduation Project\NN Equlizeer RTL\NN_Equalizer_RTL\scripts\..\rtl_bilstm\conv1d_layer.sv|D:\Graduation Project\NN Equlizeer RTL\NN_Equalizer_RTL\scripts\..\rtl_bilstm\bilstm_cnn_top.sv|D:\Graduation Project\NN Equlizeer RTL\NN_Equalizer_RTL\scripts\..\tb\tb_bilstm_cnn_top.sv|
 !i113 1
@@ -35,7 +35,7 @@ Z11 o-work work_bilstm -sv
 Z12 tCvgOpt 0
 vconv1d_layer
 R1
-Z13 !s110 1778080392
+R2
 !i10b 1
 !s100 @cTUL_LnFR2nf;2c[fUD_0
 R3
@@ -46,21 +46,21 @@ R0
 w1778008486
 8D:\Graduation Project\NN Equlizeer RTL\NN_Equalizer_RTL\scripts\..\rtl_bilstm\conv1d_layer.sv
 FD:\Graduation Project\NN Equlizeer RTL\NN_Equalizer_RTL\scripts\..\rtl_bilstm\conv1d_layer.sv
-!i122 3
+!i122 4
 L0 6 109
 R8
 r1
 !s85 0
 31
 R9
-Z14 !s107 D:\Graduation Project\NN Equlizeer RTL\NN_Equalizer_RTL\scripts\..\tb\tb_bilstm_cnn_top.sv|D:\Graduation Project\NN Equlizeer RTL\NN_Equalizer_RTL\scripts\..\rtl_bilstm\bilstm_cnn_top.sv|D:\Graduation Project\NN Equlizeer RTL\NN_Equalizer_RTL\scripts\..\rtl_bilstm\conv1d_layer.sv|D:\Graduation Project\NN Equlizeer RTL\NN_Equalizer_RTL\scripts\..\rtl_bilstm\lstm_cell.sv|
+Z13 !s107 D:\Graduation Project\NN Equlizeer RTL\NN_Equalizer_RTL\scripts\..\tb\tb_bilstm_cnn_top.sv|D:\Graduation Project\NN Equlizeer RTL\NN_Equalizer_RTL\scripts\..\rtl_bilstm\bilstm_cnn_top.sv|D:\Graduation Project\NN Equlizeer RTL\NN_Equalizer_RTL\scripts\..\rtl_bilstm\conv1d_layer.sv|D:\Graduation Project\NN Equlizeer RTL\NN_Equalizer_RTL\scripts\..\rtl_bilstm\lstm_cell.sv|
 R10
 !i113 1
 R11
 R12
 vlstm_cell
 R1
-R13
+R2
 !i10b 1
 !s100 A;aOX`2C^<Q@QMhN6UN=k0
 R3
@@ -71,14 +71,14 @@ R0
 w1778067768
 8D:\Graduation Project\NN Equlizeer RTL\NN_Equalizer_RTL\scripts\..\rtl_bilstm\lstm_cell.sv
 FD:\Graduation Project\NN Equlizeer RTL\NN_Equalizer_RTL\scripts\..\rtl_bilstm\lstm_cell.sv
-!i122 3
+!i122 4
 L0 6 161
 R8
 r1
 !s85 0
 31
 R9
-R14
+R13
 R10
 !i113 1
 R11
@@ -96,14 +96,14 @@ R0
 R5
 R6
 R7
-!i122 3
+!i122 4
 L0 146 48
 R8
 r1
 !s85 0
 31
 R9
-R14
+R13
 R10
 !i113 1
 R11
@@ -112,23 +112,23 @@ vtb_bilstm_cnn_top
 R1
 R2
 !i10b 1
-!s100 _=d1:eKQc5c4V1UEb:i9a1
+!s100 oEzJ@OdFbNoN03iVnf2EB2
 R3
-ITXW:7L3K1nd7QYZzcB1EN2
+InlTze?mGE:4HMa?:Q`R2:2
 R4
 S1
 R0
-w1778080368
+w1778092471
 8D:\Graduation Project\NN Equlizeer RTL\NN_Equalizer_RTL\scripts\..\tb\tb_bilstm_cnn_top.sv
 FD:\Graduation Project\NN Equlizeer RTL\NN_Equalizer_RTL\scripts\..\tb\tb_bilstm_cnn_top.sv
-!i122 3
+!i122 4
 L0 9 156
 R8
 r1
 !s85 0
 31
 R9
-R14
+R13
 R10
 !i113 1
 R11
