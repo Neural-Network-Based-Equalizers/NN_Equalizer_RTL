@@ -46,14 +46,13 @@ if "%2"=="clean" (
 
 if defined USE_VLOG (
     if not "%2"=="clean" echo [2/3] Compiling with %SIM%...
-    if not exist "%WORK_DIR%" mkdir "%WORK_DIR%"
-    cd /d "%WORK_DIR%"
-    vlib work 2>nul
-    vlog %FLAGS% -sv "%RTL_DIR%\lstm_cell.sv" "%RTL_DIR%\conv1d_layer.sv" "%RTL_DIR%\bilstm_cnn_top.sv" "%TB_DIR%\tb_bilstm_cnn_top.sv" %EXTRA_SIM_ARGS%
+    cd /d "%ROOT%"
+    if not exist "work_bilstm" vlib work_bilstm 2>nul
+    vlog %FLAGS% -work work_bilstm -sv "%RTL_DIR%\lstm_cell.sv" "%RTL_DIR%\conv1d_layer.sv" "%RTL_DIR%\bilstm_cnn_top.sv" "%TB_DIR%\tb_bilstm_cnn_top.sv" %EXTRA_SIM_ARGS%
     if errorlevel 1 goto :error
 
     if not "%2"=="clean" echo [3/3] Running simulation...
-    vsim -c %FLAGS% -do "run -all; quit -f" work.tb_bilstm_cnn_top %EXTRA_SIM_ARGS%
+    vsim -c %FLAGS% -do "run -all; quit -f" work_bilstm.tb_bilstm_cnn_top %EXTRA_SIM_ARGS%
     if errorlevel 1 goto :error
 ) else if "%SIM%"=="iverilog" (
     if not "%2"=="clean" echo [2/3] Compiling with Icarus Verilog...
@@ -77,7 +76,7 @@ if defined USE_VLOG (
 if not "%2"=="clean" (
     echo ============================================================
     echo  Simulation complete!
-    echo  Output: %ROOT%\sim_data\rtl_bilstm_output.txt
+    echo  Output: %ROOT%\sim_data\weights_bilstm\rtl_bilstm_output.txt
     echo  Run: python scripts\verify_bilstm_rtl.py  to compare vs golden
     echo ============================================================
 )
