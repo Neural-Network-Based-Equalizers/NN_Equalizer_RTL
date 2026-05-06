@@ -74,10 +74,13 @@ module tb_bilstm_cnn_top();
         rst_n = 1;
         repeat(5) @(posedge clk);
 
+        `ifndef CLEAN_OUTPUT
         $display("=============================================================");
         $display("  BiLSTM+CNN Equalizer RTL Testbench");
         $display("  Samples: %0d, Seq: %0d, Out: %0d", NUM_SAMPLES, SEQ_LEN, OUT_LEN);
         $display("=============================================================");
+        `endif
+
 
         // Process each sample
         for (sample_idx = 0; sample_idx < NUM_SAMPLES; sample_idx++) begin
@@ -113,17 +116,23 @@ module tb_bilstm_cnn_top();
 
             @(posedge clk);
 
+            `ifndef CLEAN_OUTPUT
             if ((sample_idx + 1) % 10 == 0 || sample_idx == 0)
                 $display("  [%0d/%0d] done", sample_idx + 1, NUM_SAMPLES);
+            `endif
+
         end
 
         $fclose(out_file);
+        `ifndef CLEAN_OUTPUT
         $display("=============================================================");
         $display("  Total outputs:  %0d", total_outputs);
         $display("  Matches:        %0d", match_cnt);
         $display("  Mismatches:     %0d", mismatch_cnt);
         $display("  Output file:    sim_data/weights_bilstm/rtl_bilstm_output.txt");
         $display("=============================================================");
+        `endif
+
         $finish;
     end
 
@@ -131,7 +140,11 @@ module tb_bilstm_cnn_top();
     always @(posedge clk) begin
         if (out_valid) begin
             $fdisplay(out_file, "%0d %0d", out_I, out_Q);
+            `ifdef CLEAN_OUTPUT
+            $display("%0d %0d %0d %0d", in_I, in_Q, out_I, out_Q);
+            `endif
             total_outputs <= total_outputs + 1;
+
 
             // Compare with expected
             begin
