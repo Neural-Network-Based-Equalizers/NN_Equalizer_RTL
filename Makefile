@@ -12,7 +12,7 @@ UNIT_TB_L1     = tb/tb_layer1_compute.sv
 UNIT_TB_L2     = tb/tb_layer2_compute.sv
 UNIT_TB_L3     = tb/tb_layer3_compute.sv
 
-all: prep compile sim verify wave
+all: prep compile sim verify unit wave
 
 prep:
 	@echo "==> Restructuring TXT to HEX for Quad-MAC..."

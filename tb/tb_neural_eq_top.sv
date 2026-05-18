@@ -2,6 +2,7 @@
 
 module tb_neural_eq_top();
     logic clk = 0, rst_n = 0;
+    logic test_mode = 1'b0;
     logic valid_in = 0;
     logic valid_out;
     logic signed [15:0] in_I, in_Q, out_I, out_Q;
@@ -10,7 +11,11 @@ module tb_neural_eq_top();
     logic signed [15:0] stimuli_mem [0:3999]; 
 
     neural_eq_top DUT (
-        .clk(clk), .rst_n(rst_n), 
+        .fun_clk(clk),
+        .fun_rst_n(rst_n),
+        .scan_clk(clk),
+        .scan_rst_n(rst_n),
+        .test_mode(test_mode),
         .valid_in(valid_in), 
         .in_I(in_I), .in_Q(in_Q), 
         .out_I(out_I), .out_Q(out_Q), 
@@ -22,6 +27,8 @@ module tb_neural_eq_top();
     initial begin
         $dumpfile("sim_data/debug.vcd");
         $dumpvars(0, tb_neural_eq_top);
+
+        test_mode = 1'b0;
 
         for (int i=0; i<4000; i++) stimuli_mem[i] = 16'sd0;
         
