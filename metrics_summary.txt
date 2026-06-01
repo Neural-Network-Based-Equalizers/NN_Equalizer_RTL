@@ -1,0 +1,21 @@
+Metrics for Python (12200 symbols):
+  SER: 0.00582
+  BER: 0.001455
+  Acc: 99.4180%
+  MSE: 0.08066
+  EVM: 12.67%
+
+Metrics for C++ (12200 symbols):
+  SER: 0.01230
+  BER: 0.003074
+  Acc: 98.7705%
+  MSE: 0.12641
+  EVM: 15.87%
+
+Metrics for RTL (12200 symbols):
+  SER: 0.01230
+  BER: 0.003074
+  Acc: 98.7705%
+  MSE: 0.12641
+  EVM: 15.87%
+

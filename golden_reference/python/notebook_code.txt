@@ -1,0 +1,1383 @@
+import numpy as np
+import matplotlib.pyplot as plt
+from sklearn.model_selection import train_test_split
+from tensorflow.keras.models import Model
+from tensorflow.keras.layers import (
+    Input, LSTM, Bidirectional, Conv1D, Lambda
+)
+from tensorflow.keras.callbacks import EarlyStopping, ReduceLROnPlateau
+from tensorflow.keras.utils import plot_model
+import tensorflow as tf
+
+np.random.seed(42)
+tf.random.set_seed(42)
+print("Imports OK. TF version:", tf.__version__)
+
+# ----------------------------------------
+
+# =============================================================================
+# ARCHITECTURE PARAMETERS (directly from the paper / image)
+# =============================================================================
+INPUT_LEN   = 81      # Total symbols fed to the network at once
+OUTPUT_LEN  = 61      # Symbols recovered in parallel at output
+N_FEATURES  = 2       # XI, XQ  (paper uses 4: XI,XQ,YI,YQ — we have single-pol)
+N_H         = 35      # LSTM hidden units per direction
+                      #   Bidirectional doubles it → 70 total
+N_F         = 2       # CNN output filters  (= output channels: I and Q)
+KERNEL_SIZE = INPUT_LEN - OUTPUT_LEN + 1  # = 21  (81-61+1)
+                      # 'valid' convolution: 81 → 81-21+1 = 61  ✓
+
+# Training
+BATCH_SIZE  = 64
+MAX_EPOCHS  = 200
+LR          = 0.0005
+
+# Data
+SYMBOLS_PER_COMBO = 2000   # per channel condition
+MAX_VAL = 5.0              # global normalisation constant
+
+print(f"Kernel size for CNN: {KERNEL_SIZE}  (should be 21)")
+print(f"CNN output length:   {INPUT_LEN - KERNEL_SIZE + 1}  (should be {OUTPUT_LEN})")
+
+# ----------------------------------------
+
+phase_noise_strength = 0.0002
+
+def simulate_channel(n_sym, snr, cd, gamma):
+    """Returns (rx_complex, tx_complex) arrays of length n_sym."""
+    # Transmitter: 16-QAM
+    points = np.array([-3, -1, 1, 3])
+    constellation = np.array([r + 1j*i for r in points for i in points])
+    tx = constellation[np.random.randint(0, 16, n_sym)]
+
+    # Chromatic Dispersion (simple 3-tap)
+    h = np.array([cd*0.5j, 1.0+0j, cd*0.5j])
+    h /= np.sqrt(np.sum(np.abs(h)**2))
+    rx = np.convolve(tx, h, mode='same')
+
+    # Kerr Nonlinearity
+    rx = rx * np.exp(1j * gamma * np.abs(rx)**2)
+
+    # Phase noise
+    rx = rx * np.exp(1j * np.cumsum(np.random.normal(0, phase_noise_strength, n_sym)))
+
+    # AWGN
+    sig_pwr = np.mean(np.abs(tx)**2)
+    noise_pwr = sig_pwr / (10**(snr/10.0))
+    noise = np.sqrt(noise_pwr/2) * (np.random.randn(n_sym) + 1j*np.random.randn(n_sym))
+    rx = rx + noise
+
+    return rx, tx
+
+print("Channel simulator ready.")
+
+# ----------------------------------------
+
+# =============================================================================
+# BLOCK: DATA GENERATION
+#
+# Each training sample:
+#   X[i]  shape = [INPUT_LEN,  N_FEATURES]  = [81, 2]  (received I, Q over 81 steps)
+#   y[i]  shape = [OUTPUT_LEN, N_F]         = [61, 2]  (clean I, Q for 61 center steps)
+#
+# The 61 target symbols come from the CENTER of the 81-symbol window,
+# i.e. positions 10..70 (0-indexed), which is an offset of (81-61)//2 = 10
+# =============================================================================
+
+SNR_values   = [20, 25, 30]
+CD_values    = [0.1, 0.2, 0.3]
+Gamma_values = [0.02, 0.03, 0.05]
+
+PAD_IN  = INPUT_LEN  // 2   # 40  — half the input window
+PAD_OUT = OUTPUT_LEN // 2   # 30  — half the output window
+OFFSET  = (INPUT_LEN - OUTPUT_LEN) // 2  # 10 — how many extra context symbols on each side
+
+X_all, y_all = [], []
+combos = 0
+
+for snr in SNR_values:
+    for cd in CD_values:
+        for gamma in Gamma_values:
+            rx, tx = simulate_channel(SYMBOLS_PER_COMBO, snr, cd, gamma)
+
+            # Slide a window of size INPUT_LEN, step=1
+            # Centre symbol index runs from PAD_IN to len(rx)-PAD_IN-1
+            # But we recover OUTPUT_LEN symbols per window, so we can stride faster.
+            # For simplicity: stride = 1 (every centre position)
+            # To get the 61 targets, we take the inner slice [OFFSET : OFFSET+OUTPUT_LEN]
+
+            for start in range(0, len(rx) - INPUT_LEN + 1):
+                window_rx = rx[start : start + INPUT_LEN]   # [81]
+                window_tx = tx[start : start + INPUT_LEN]   # [81]
+
+                # Input features: real + imag stacked as 2 channels → [81, 2]
+                feat = np.stack([window_rx.real, window_rx.imag], axis=-1)  # [81, 2]
+
+                # Target: center 61 symbols → [61, 2]
+                center_tx = window_tx[OFFSET : OFFSET + OUTPUT_LEN]
+                tgt  = np.stack([center_tx.real, center_tx.imag], axis=-1)  # [61, 2]
+
+                X_all.append(feat)
+                y_all.append(tgt)
+
+            combos += 1
+
+X_all = np.array(X_all, dtype=np.float32)  # [N, 81, 2]
+y_all = np.array(y_all, dtype=np.float32)  # [N, 61, 2]
+
+print(f"Dataset: {len(X_all)} samples from {combos} channel combos")
+print(f"X shape: {X_all.shape}   (samples, input_len, features)")
+print(f"y shape: {y_all.shape}   (samples, output_len, I/Q)")
+
+# Normalise
+X_all /= MAX_VAL
+y_all /= MAX_VAL
+
+# Train / test split
+X_train, X_test, y_train, y_test = train_test_split(
+    X_all, y_all, test_size=0.2, shuffle=True, random_state=42
+)
+print(f"Train: {X_train.shape[0]}  |  Test: {X_test.shape[0]}")
+
+# ----------------------------------------
+
+# =============================================================================
+# BUILD biLSTM + CNN MODEL
+# =============================================================================
+
+inputs = Input(shape=(INPUT_LEN, N_FEATURES), name='input_sequence')  # [81, 2]
+
+# --- HIDDEN LAYER 1: First Bidirectional LSTM ---
+# Bidirectional wraps one LSTM(n_h=35):
+#   forward  LSTM → [81, 35]
+#   backward LSTM → [81, 35]
+#   concat        → [81, 70]   (merge_mode='concat', the default)
+x = Bidirectional(
+    LSTM(N_H, return_sequences=True, activation='tanh',
+         recurrent_activation='sigmoid', name='lstm_fwd_1'),
+    merge_mode='concat',
+    name='biLSTM_1'
+)(inputs)   # → [81, 70]
+
+# --- HIDDEN LAYER 2: Second Bidirectional LSTM ---
+x = Bidirectional(
+    LSTM(N_H, return_sequences=True, activation='tanh',
+         recurrent_activation='sigmoid', name='lstm_fwd_2'),
+    merge_mode='concat',
+    name='biLSTM_2'
+)(x)   # → [81, 70]
+
+# --- OUTPUT LAYER: 1D-CNN ---
+# kernel_size=21, valid padding: 81 - 21 + 1 = 61  ✓
+# filters=2  → outputs I and Q
+outputs = Conv1D(
+    filters=N_F,
+    kernel_size=KERNEL_SIZE,
+    padding='valid',
+    activation='linear',
+    name='cnn_output'
+)(x)   # → [61, 2]
+
+model = Model(inputs=inputs, outputs=outputs, name='biLSTM_CNN_Equalizer')
+
+model.compile(
+    optimizer=tf.keras.optimizers.Adam(learning_rate=LR),
+    loss='mse'
+)
+
+model.summary()
+print(f"\nOutput shape: {model.output_shape}  (should be (None, {OUTPUT_LEN}, {N_F}))")
+
+# ----------------------------------------
+
+# Plot architecture diagram
+plot_model(model, to_file='bilstm_cnn_architecture.png',
+           show_shapes=True, show_layer_names=True,
+           rankdir='LR', dpi=96)
+print("Architecture diagram saved to bilstm_cnn_architecture.png")
+
+# ----------------------------------------
+
+early_stop = EarlyStopping(
+    monitor='val_loss', patience=15,
+    restore_best_weights=True, verbose=1
+)
+
+lr_decay = ReduceLROnPlateau(
+    monitor='val_loss', factor=0.8, patience=7,
+    min_lr=1e-6, verbose=1
+)
+
+print("Starting Training...")
+history = model.fit(
+    X_train, y_train,
+    validation_data=(X_test, y_test),
+    epochs=MAX_EPOCHS,
+    batch_size=BATCH_SIZE,
+    callbacks=[early_stop, lr_decay],
+    verbose=1
+)
+
+model.save('bilstm_cnn_equalizer.keras')
+print("Model saved.")
+
+# Loss curve
+plt.figure(figsize=(8, 4))
+plt.plot(history.history['loss'],     label='Train Loss')
+plt.plot(history.history['val_loss'], label='Val Loss')
+plt.title('biLSTM+CNN Training Curve')
+plt.xlabel('Epoch'); plt.ylabel('MSE Loss')
+plt.yscale('log'); plt.legend(); plt.grid(True)
+plt.tight_layout()
+plt.savefig('training_curve.png', dpi=96)
+plt.show()
+
+# ----------------------------------------
+
+# =============================================================================
+# EVALUATION
+# =============================================================================
+
+MODEL_PATH = 'bilstm_cnn_equalizer.keras'
+if not tf.io.gfile.exists(MODEL_PATH):
+    raise FileNotFoundError(
+        f"Saved model not found: {MODEL_PATH}. Run the training cell once or copy the .keras file."
+    )
+
+# Always load the persisted model so evaluation can run without retraining.
+model = tf.keras.models.load_model(MODEL_PATH)
+print(f"Loaded model from: {MODEL_PATH}")
+
+
+y_pred_scaled = model.predict(X_test, verbose=0)  # [N_test, 61, 2]
+
+# Un-scale
+y_pred_v = y_pred_scaled * MAX_VAL   # [N_test, 61, 2]
+y_test_v  = y_test        * MAX_VAL
+
+# Flatten all 61 recovered symbols per sample for plotting
+pred_I = y_pred_v[:, :, 0].flatten()
+pred_Q = y_pred_v[:, :, 1].flatten()
+true_I = y_test_v[:, :, 0].flatten()
+true_Q = y_test_v[:, :, 1].flatten()
+
+# Input (distorted) — take centre symbol of each test window
+rx_I = X_test[:, INPUT_LEN//2, 0].flatten() * MAX_VAL
+rx_Q = X_test[:, INPUT_LEN//2, 1].flatten() * MAX_VAL
+
+# True centre symbol
+true_center_I = y_test_v[:, OUTPUT_LEN//2, 0].flatten()
+true_center_Q = y_test_v[:, OUTPUT_LEN//2, 1].flatten()
+
+# MSE
+mse_input  = np.mean((true_center_I - rx_I)**2 + (true_center_Q - rx_Q)**2)
+mse_output = np.mean((true_I - pred_I)**2 + (true_Q - pred_Q)**2)
+print(f"MSE Before Equalization : {mse_input:.4f}")
+print(f"MSE After  Equalization : {mse_output:.4f}")
+print(f"Improvement Factor      : {mse_input/mse_output:.1f}x")
+
+# --- Constellation ---
+N_PLOT = 20000   # show first 3000 points
+fig, axes = plt.subplots(1, 3, figsize=(15, 5))
+
+axes[0].scatter(rx_I[:N_PLOT], rx_Q[:N_PLOT], s=3, alpha=0.3, c='red')
+axes[0].set_title('Input (Distorted RX)')
+axes[0].set_xlim(-6,6); axes[0].set_ylim(-6,6); axes[0].grid(True)
+
+axes[1].scatter(pred_I[:N_PLOT], pred_Q[:N_PLOT], s=3, alpha=0.4, c='green')
+axes[1].set_title('biLSTM+CNN Output (Equalized)')
+axes[1].set_xlim(-6,6); axes[1].set_ylim(-6,6); axes[1].grid(True)
+
+axes[2].scatter(true_I[:N_PLOT], true_Q[:N_PLOT], s=3, alpha=0.4, c='blue')
+axes[2].set_title('Target (Clean TX)')
+axes[2].set_xlim(-6,6); axes[2].set_ylim(-6,6); axes[2].grid(True)
+
+for ax in axes:
+    ax.set_xlabel('I'); ax.set_ylabel('Q')
+plt.tight_layout()
+plt.savefig('constellation_result.png', dpi=96)
+plt.show()
+
+# ----------------------------------------
+
+def nearest_qam16(I, Q):
+    """Hard-decision slicer for 16-QAM with points at {-3,-1,+1,+3}."""
+    levels = np.array([-3., -1., 1., 3.])
+    I_dec = levels[np.argmin(np.abs(I[:, None] - levels[None, :]), axis=1)]
+    Q_dec = levels[np.argmin(np.abs(Q[:, None] - levels[None, :]), axis=1)]
+    return I_dec, Q_dec
+
+I_dec, Q_dec = nearest_qam16(pred_I, pred_Q)
+symbol_errors = np.sum((I_dec != true_I) | (Q_dec != true_Q))
+ser = symbol_errors / len(true_I)
+print(f"Total symbols   : {len(true_I)}")
+print(f"Symbol Errors   : {symbol_errors}")
+print(f"SER             : {ser:.5f}")
+
+# ----------------------------------------
+
+import os
+import numpy as np
+import tensorflow as tf
+
+# ── Fixed-point parameters (must match C++) ──────────────────────────────────
+FRAC_BITS = 14
+SCALE_Q   = 1 << FRAC_BITS   # 16384
+MAX_INT   =  32767
+MIN_INT   = -32768
+
+def quantize(arr: np.ndarray) -> np.ndarray:
+    """Float → Q1.14 integer array."""
+    return np.clip(np.round(arr * SCALE_Q), MIN_INT, MAX_INT).astype(int)
+
+def save_flat(path: str, arr: np.ndarray):
+    """Save a flattened integer array, one value per line."""
+    np.savetxt(path, arr.flatten(), fmt='%d')
+    print(f"  Saved {arr.shape}  →  {path}  ({arr.size} values)")
+
+# ── Main export ───────────────────────────────────────────────────────────────
+def export(model_path: str, out_dir: str):
+    os.makedirs(out_dir, exist_ok=True)
+
+    print(f"Loading model: {model_path}")
+    if 'model' in globals() and isinstance(model, tf.keras.Model):
+        print("Using in-memory model.")
+        export_model = model
+    else:
+        export_model = tf.keras.models.load_model(model_path)
+    
+    bilstm_layer_idx = 1   
+    cnn_layer_idx    = 3   
+
+    for layer in export_model.layers:
+        if not layer.weights:
+            continue
+
+        # ── Bidirectional LSTM ────────────────────────────────────────────────
+        if isinstance(layer, tf.keras.layers.Bidirectional):
+            fwd = layer.forward_layer
+            bwd = layer.backward_layer
+
+            prefix_fwd = f"L{bilstm_layer_idx}_forward"
+            prefix_bwd = f"L{bilstm_layer_idx}_backward"
+
+            def extract_lstm(lstm_sub):
+                W = lstm_sub.weights[0].numpy()
+                RW = lstm_sub.weights[1].numpy()
+                b = lstm_sub.weights[2].numpy() if len(lstm_sub.weights) > 2 else np.zeros((W.shape[1],))
+                return W, RW, b
+
+            W_f, RW_f, b_f = extract_lstm(fwd)
+            W_b, RW_b, b_b = extract_lstm(bwd)
+
+            print(f"\nLayer {bilstm_layer_idx}: {layer.name}")
+            save_flat(f"{out_dir}/{prefix_fwd}_W.txt",  quantize(W_f))
+            save_flat(f"{out_dir}/{prefix_fwd}_RW.txt", quantize(RW_f))
+            save_flat(f"{out_dir}/{prefix_fwd}_b.txt",  quantize(b_f))
+            save_flat(f"{out_dir}/{prefix_bwd}_W.txt",  quantize(W_b))
+            save_flat(f"{out_dir}/{prefix_bwd}_RW.txt", quantize(RW_b))
+            save_flat(f"{out_dir}/{prefix_bwd}_b.txt",  quantize(b_b))
+
+            bilstm_layer_idx += 1
+
+        # ── Conv1D output layer ───────────────────────────────────────────────
+        elif isinstance(layer, tf.keras.layers.Conv1D):
+            print(f"\nLayer {cnn_layer_idx}: {layer.name}")
+            kernel = layer.weights[0].numpy() 
+            bias   = layer.weights[1].numpy() if len(layer.weights) > 1 else np.zeros((kernel.shape[-1],)) 
+            save_flat(f"{out_dir}/L{cnn_layer_idx}_W.txt", quantize(kernel))
+            save_flat(f"{out_dir}/L{cnn_layer_idx}_b.txt", quantize(bias))
+
+    print(f"\n[OK] All weights exported to: {out_dir}/")
+
+
+# ── Input stimuli and outputs export ──────────────────────────────────────────
+def export_simulation_data(X_data: np.ndarray, y_target: np.ndarray, y_predicted: np.ndarray, out_dir: str, n_samples: int = 200):
+    os.makedirs(out_dir, exist_ok=True)
+    
+    # 1. Export inputs (X_test)
+    X_q = quantize(X_data[:n_samples]) 
+    path_stim = f"{out_dir}/input_stimuli.txt"
+    with open(path_stim, 'w') as f:
+        for s in range(n_samples):
+            for t in range(X_q.shape[1]):
+                for feat in range(X_q.shape[2]):
+                    f.write(f"{X_q[s, t, feat]}\n")
+    print(f"[OK] Stimuli: {n_samples} samples  →  {path_stim}")
+
+    # 2. Export expected outputs from the model (y_pred)
+    y_p_q = quantize(y_predicted[:n_samples])
+    path_pred = f"{out_dir}/expected_outputs.txt"
+    with open(path_pred, 'w') as f:
+        for s in range(n_samples):
+            for t in range(y_p_q.shape[1]):
+                for feat in range(y_p_q.shape[2]):
+                    f.write(f"{y_p_q[s, t, feat]}\n")
+    print(f"[OK] Expected Outputs: {n_samples} samples  →  {path_pred}")
+
+    # 3. Export target clean voltages (y_test)
+    y_t_q = quantize(y_target[:n_samples])
+    path_tgt = f"{out_dir}/target_voltages.txt"
+    with open(path_tgt, 'w') as f:
+        for s in range(n_samples):
+            for t in range(y_t_q.shape[1]):
+                for feat in range(y_t_q.shape[2]):
+                    f.write(f"{y_t_q[s, t, feat]}\n")
+    print(f"[OK] Target Voltages: {n_samples} samples  →  {path_tgt}")
+
+# ── Execute ───────────────────────────────────────────────────────────────────
+export("bilstm_cnn_equalizer.keras", "../../sim_data/weights_bilstm")
+
+if 'X_test' in globals() and 'y_test' in globals() and 'y_pred_scaled' in globals():
+    export_simulation_data(X_test, y_test, y_pred_scaled, "../../sim_data/weights_bilstm")
+else:
+    print("Simulation arrays (X_test, y_test, y_pred_scaled) not found in memory. Please run the evaluation cell first.")
+
+
+# ----------------------------------------
+
+import numpy as np
+import matplotlib.pyplot as plt
+
+# Parameters for Fixed-Point
+FRAC_BITS = 14
+SCALE_Q = 1 << FRAC_BITS
+OUTPUT_LEN = 61
+N_FILTERS = 2
+MAX_VAL = 5.0
+
+out_path = "../../sim_data/weights_bilstm/output_integers.txt"
+
+try:
+    # Read the text file containing the C++ fixed-point outputs
+    cpp_out_flat = np.loadtxt(out_path)
+    
+    # Reshape back to [samples, OUTPUT_LEN, N_FILTERS (I,Q)]
+    n_samples = cpp_out_flat.shape[0] // OUTPUT_LEN
+    cpp_out_int = cpp_out_flat.reshape((n_samples, OUTPUT_LEN, N_FILTERS))
+    
+    print(f"Loaded {n_samples} samples from C++ simulator.")
+    
+    # Convert fixed-point (Q1.14) to float by dividing by 2^14
+    # Multiply by MAX_VAL (5.0) to restore the physical constellation scale!
+    cpp_out_float = (cpp_out_int / SCALE_Q) * MAX_VAL
+
+    # Slice the corresponding python float array for comparison
+    py_out_float = None
+    if 'y_pred_v' in globals():
+        py_out_float = y_pred_v[:n_samples]
+    else:
+        import os
+        print("Variable 'y_pred_v' not in memory. Recalculating from input_stimuli.txt and saved model...")
+        stim_path = "../../sim_data/weights_bilstm/input_stimuli.txt"
+        model_path = "bilstm_cnn_equalizer.keras"
+        if os.path.exists(stim_path) and os.path.exists(model_path):
+            from tensorflow.keras.models import load_model
+            raw_stim = np.loadtxt(stim_path)
+            # Recreate X_test for the samples we saved, discard any partial data
+            n_stim_samples = len(raw_stim) // (81 * 2)
+            raw_stim = raw_stim[:n_stim_samples * 81 * 2]
+
+            # The stimuli are integers (Q1.14) representing exactly normalized X_test inputs.
+            X_test_rec = raw_stim.reshape(n_stim_samples, 81, 2) / float(SCALE_Q)
+            saved_model = load_model(model_path)
+            y_pred_rec = saved_model.predict(X_test_rec, verbose=0)
+
+            # Match lengths so plotting doesn't break
+            n_samples = min(n_samples, n_stim_samples)
+            cpp_out_float = cpp_out_float[:n_samples]
+            py_out_float = y_pred_rec[:n_samples] * MAX_VAL
+            
+            print(f"Recalculated output for {n_samples} matched samples successfully.")
+        else:
+            print("Could not find saved model or stimuli to recalculate.")
+
+    if py_out_float is not None:
+        
+        # Calculate Mean Squared Error (MSE) and Mean Absolute Error (MAE)
+        mse = np.mean((cpp_out_float - py_out_float)**2)
+        mae = np.mean(np.abs(cpp_out_float - py_out_float))
+        
+        print(f"MSE (C++ Fixed vs Python Float): {mse:.6e}")
+        print(f"MAE (C++ Fixed vs Python Float): {mae:.6e}")
+        
+        # Plot Comparison for the very 1st sample, I channel
+        plt.figure(figsize=(12, 4))
+        plt.plot(py_out_float[0, :, 0], label='Python (Float)', color='blue', alpha=0.7, linewidth=2)
+        plt.plot(cpp_out_float[0, :, 0], label='C++ (Fixed-point)', color='red', linestyle='--', linewidth=2)
+        plt.title('Output Comparison - Sample 0 (I Channel)')
+        plt.xlabel('Symbol Index (out of 61)')
+        plt.ylabel('Amplitude')
+        plt.legend()
+        plt.grid(True)
+        plt.show()
+
+        # --- Constellation Comparison ---
+        N_PLOT_CPP = min(3000, len(cpp_out_float.flatten()) // 2)
+        
+        cpp_pred_I = cpp_out_float[:, :, 0].flatten()
+        cpp_pred_Q = cpp_out_float[:, :, 1].flatten()
+        
+        py_pred_I = py_out_float[:, :, 0].flatten()
+        py_pred_Q = py_out_float[:, :, 1].flatten()
+        
+        has_true_labels = 'y_test_v' in globals()
+        n_plots = 3 if has_true_labels else 2
+        
+        fig, axes = plt.subplots(1, n_plots, figsize=(5*n_plots, 5))
+        if n_plots == 2:
+            ax_py, ax_cpp = axes
+        else:
+            ax_py, ax_cpp, ax_true = axes
+        
+        ax_py.scatter(py_pred_I[:N_PLOT_CPP], py_pred_Q[:N_PLOT_CPP], s=3, alpha=0.4, c='green')
+        ax_py.set_title('Python Output (Float)')
+        ax_py.set_xlim(-6,6); ax_py.set_ylim(-6,6); ax_py.grid(True)
+        
+        ax_cpp.scatter(cpp_pred_I[:N_PLOT_CPP], cpp_pred_Q[:N_PLOT_CPP], s=3, alpha=0.4, c='orange')
+        ax_cpp.set_title('C++ Output (Fixed Q1.14)')
+        ax_cpp.set_xlim(-6,6); ax_cpp.set_ylim(-6,6); ax_cpp.grid(True)
+        
+        if has_true_labels:
+            true_slice = y_test_v[:n_samples]
+            true_I_slice = true_slice[:, :, 0].flatten()
+            true_Q_slice = true_slice[:, :, 1].flatten()
+            ax_true.scatter(true_I_slice[:N_PLOT_CPP], true_Q_slice[:N_PLOT_CPP], s=3, alpha=0.4, c='blue')
+            ax_true.set_title('Target (Clean TX)')
+            ax_true.set_xlim(-6,6); ax_true.set_ylim(-6,6); ax_true.grid(True)
+        
+        for ax in axes:
+            ax.set_xlabel('I')
+            ax.set_ylabel('Q')
+            
+        plt.tight_layout()
+        plt.savefig('cpp_vs_py_constellation.png', dpi=96)
+        plt.show()
+
+except Exception as e:
+    print(f"Failed to read/compare outputs: {e}")
+    print("Ensure the C++ fixed-point simulator has been run to generate output_integers.txt.")
+
+# ----------------------------------------
+
+# =============================================================================
+# CELL: C++ FIXED-POINT vs PYTHON MODEL vs TARGET — FULL COMPARISON
+# =============================================================================
+# Prerequisites (must already exist in this notebook session):
+#   model       — trained Keras biLSTM+CNN model
+#   X_test      — normalised test inputs  [N, 81, 2]
+#   y_test      — normalised test targets [N, 61, 2]
+#   MAX_VAL     — normalisation constant (5.0)
+#   OUTPUT_LEN  — 61
+#   INPUT_LEN   — 81
+#
+# External file needed:
+#   sim_data/output_integers.txt  — C++ simulator output (integers, Q1.14)
+#                                   each sample: OUTPUT_LEN rows of "I Q"
+#
+# Run the C++ simulator first:
+#   ./bilstm_cnn_sim       (reads sim_data/input_stimuli.txt)
+# =============================================================================
+
+import numpy as np
+import matplotlib.pyplot as plt
+import matplotlib.gridspec as gridspec
+from matplotlib.patches import Patch
+import os, warnings
+warnings.filterwarnings('ignore')
+
+# ── 0. PARAMETERS ─────────────────────────────────────────────────────────────
+FRAC_BITS  = 14
+SCALE_Q    = 1 << FRAC_BITS          # 16384  — Q1.14 scale
+QAM16_LEVELS = np.array([-3., -1., 1., 3.])   # 16-QAM decision levels
+BITS_PER_SYMBOL = 4                  # log2(16) for 16-QAM
+CPP_OUT_FILE    = '../../sim_data/weights_bilstm/output_integers.txt'
+CPP_STIM_FILE   = '../../sim_data/weights_bilstm/input_stimuli.txt'
+
+# Colours used throughout
+COL = {'cpp': '#e07b39', 'py': '#3a86ff', 'target': '#2ec4b6', 'rx': '#e63946'}
+
+# ── 1. HELPER FUNCTIONS ────────────────────────────────────────────────────────
+def nearest_qam16(I_arr, Q_arr):
+    """Hard-decision 16-QAM slicer → returns (I_decided, Q_decided)."""
+    I_dec = QAM16_LEVELS[np.argmin(np.abs(I_arr[:,None] - QAM16_LEVELS[None,:]), axis=1)]
+    Q_dec = QAM16_LEVELS[np.argmin(np.abs(Q_arr[:,None] - QAM16_LEVELS[None,:]), axis=1)]
+    return I_dec, Q_dec
+
+def compute_ser(pred_I, pred_Q, true_I, true_Q):
+    """Symbol Error Rate: fraction of symbols where either I or Q is wrong."""
+    I_dec, Q_dec = nearest_qam16(pred_I, pred_Q)
+    # Reference decisions on the true (clean) values
+    I_ref, Q_ref = nearest_qam16(true_I, true_Q)
+    errors = np.sum((I_dec != I_ref) | (Q_dec != Q_ref))
+    return errors / len(true_I), errors
+
+def gray_encode_qam16(I_arr, Q_arr):
+    """
+    Map 16-QAM symbol (I, Q) ∈ {-3,-1,1,3}² → 4-bit Gray-coded word.
+    Level map: -3→00, -1→01, +1→11, +3→10  (standard Gray)
+    """
+    level_to_gray = {-3: 0b00, -1: 0b01, 1: 0b11, 3: 0b10}
+    bits = np.zeros(len(I_arr), dtype=np.uint8)
+    for idx, (iv, qv) in enumerate(zip(I_arr, Q_arr)):
+        i_key = min(QAM16_LEVELS, key=lambda l: abs(l - iv))
+        q_key = min(QAM16_LEVELS, key=lambda l: abs(l - qv))
+        i_bits = level_to_gray.get(int(round(i_key)), 0)
+        q_bits = level_to_gray.get(int(round(q_key)), 0)
+        bits[idx] = (i_bits << 2) | q_bits
+    return bits
+
+def compute_ber(pred_I, pred_Q, true_I, true_Q):
+    """
+    Bit Error Rate for 16-QAM with Gray coding.
+    Each symbol carries BITS_PER_SYMBOL bits.
+    """
+    I_dec, Q_dec = nearest_qam16(pred_I, pred_Q)
+    I_ref, Q_ref = nearest_qam16(true_I, true_Q)
+
+    pred_bits = gray_encode_qam16(I_dec, Q_dec)
+    true_bits  = gray_encode_qam16(I_ref, Q_ref)
+
+    bit_errors = 0
+    for b in range(BITS_PER_SYMBOL):
+        bit_errors += np.sum(((pred_bits >> b) & 1) != ((true_bits >> b) & 1))
+
+    total_bits = len(pred_I) * BITS_PER_SYMBOL
+    return bit_errors / total_bits, bit_errors
+
+def compute_mse(pred_I, pred_Q, true_I, true_Q):
+    return float(np.mean((pred_I - true_I)**2 + (pred_Q - true_Q)**2))
+
+def compute_accuracy(pred_I, pred_Q, true_I, true_Q):
+    """Symbol-level accuracy = 1 - SER."""
+    ser, _ = compute_ser(pred_I, pred_Q, true_I, true_Q)
+    return 1.0 - ser
+
+def evm_percent(pred_I, pred_Q, true_I, true_Q):
+    """
+    Error Vector Magnitude (EVM) in percent.
+    EVM% = 100 × √( mean(|error|²) / mean(|ref|²) )
+    """
+    err_pwr = np.mean((pred_I - true_I)**2 + (pred_Q - true_Q)**2)
+    ref_pwr = np.mean(true_I**2 + true_Q**2)
+    return 100.0 * np.sqrt(err_pwr / ref_pwr)
+
+# ── 2. PYTHON MODEL INFERENCE ──────────────────────────────────────────────────
+print("=" * 65)
+print("  BiLSTM+CNN  ·  C++ vs Python vs Target  ·  Full Comparison")
+print("=" * 65)
+
+print("\n[1/4]  Running Python (Keras) model inference …")
+y_pred_scaled = model.predict(X_test, verbose=0)          # [N, 61, 2]
+
+# Un-normalise (physical units: constellation points ≈ ±1, ±3)
+y_pred_py = y_pred_scaled * MAX_VAL                       # [N, 61, 2]
+y_target   = y_test        * MAX_VAL                       # [N, 61, 2]
+N_test     = y_target.shape[0]
+
+# ── 3. LOAD C++ SIMULATOR OUTPUT ───────────────────────────────────────────────
+print(f"[2/4]  Loading C++ fixed-point output from '{CPP_OUT_FILE}' …")
+
+CPP_AVAILABLE = os.path.isfile(CPP_OUT_FILE)
+if not CPP_AVAILABLE:
+    print(f"       [WARNING] File not found — C++ columns will show N/A.")
+    print(f"       Run the C++ simulator first:  ./bilstm_cnn_sim")
+    y_pred_cpp = None
+else:
+    raw_cpp = np.loadtxt(CPP_OUT_FILE, dtype=np.int32)   # [N*61, 2]  integers
+    expected_rows = N_test * OUTPUT_LEN
+    if raw_cpp.shape[0] < expected_rows:
+        print(f"       [WARNING] C++ file has {raw_cpp.shape[0]} rows; "
+              f"expected ≥{expected_rows}.  Truncating comparison to available data.")
+        n_cpp_samples = raw_cpp.shape[0] // OUTPUT_LEN
+    else:
+        n_cpp_samples = N_test
+
+    # Reshape to [N, 61, 2]  and de-quantise from Q1.14 → float
+    cpp_int = raw_cpp[:n_cpp_samples * OUTPUT_LEN].reshape(n_cpp_samples, OUTPUT_LEN, 2)
+    y_pred_cpp_full = cpp_int.astype(np.float32) / SCALE_Q * MAX_VAL  # de-scale
+
+    # Align comparison to the overlapping number of samples
+    N_cmp    = n_cpp_samples
+    y_pred_cpp = y_pred_cpp_full                          # [N_cmp, 61, 2]
+    y_pred_py  = y_pred_py[:N_cmp]
+    y_target   = y_target[:N_cmp]
+    print(f"       Loaded {N_cmp} samples ({raw_cpp.shape[0]} rows).")
+
+# ── 4. FLATTEN FOR METRICS ─────────────────────────────────────────────────────
+print("[3/4]  Computing metrics …")
+
+tgt_I  = y_target[:, :, 0].flatten()
+tgt_Q  = y_target[:, :, 1].flatten()
+py_I   = y_pred_py[:, :, 0].flatten()
+py_Q   = y_pred_py[:, :, 1].flatten()
+
+# Distorted input centre symbol (for "before equalisation" baseline)
+rx_I_raw = X_test[:N_cmp if CPP_AVAILABLE else N_test, INPUT_LEN//2, 0] * MAX_VAL
+rx_Q_raw = X_test[:N_cmp if CPP_AVAILABLE else N_test, INPUT_LEN//2, 1] * MAX_VAL
+
+if CPP_AVAILABLE:
+    cpp_I = y_pred_cpp[:, :, 0].flatten()
+    cpp_Q = y_pred_cpp[:, :, 1].flatten()
+
+# ── 5. METRICS TABLE ───────────────────────────────────────────────────────────
+def metric_row(label, pred_I, pred_Q, ref_I, ref_Q, colour=None):
+    ser_v, ser_n = compute_ser(pred_I, pred_Q, ref_I, ref_Q)
+    ber_v, ber_n = compute_ber(pred_I, pred_Q, ref_I, ref_Q)
+    acc_v        = 1.0 - ser_v
+    mse_v        = compute_mse(pred_I, pred_Q, ref_I, ref_Q)
+    evm_v        = evm_percent(pred_I, pred_Q, ref_I, ref_Q)
+    return dict(label=label, SER=ser_v, SER_n=int(ser_n),
+                BER=ber_v, BER_n=int(ber_n),
+                Accuracy=acc_v, MSE=mse_v, EVM=evm_v,
+                n_sym=len(pred_I), colour=colour)
+
+rows = []
+rows.append(metric_row("RX (no EQ)",      rx_I_raw, rx_Q_raw, tgt_I[:len(rx_I_raw)], tgt_Q[:len(rx_Q_raw)], COL['rx']))
+rows.append(metric_row("Python (Keras)",  py_I, py_Q, tgt_I, tgt_Q, COL['py']))
+if CPP_AVAILABLE:
+    rows.append(metric_row("C++ Fixed-Point", cpp_I, cpp_Q, tgt_I, tgt_Q, COL['cpp']))
+    # Agreement between Python and C++ (quantisation error)
+    rows.append(metric_row("C++ vs Python ΔQ", cpp_I, cpp_Q, py_I, py_Q, '#888888'))
+
+# ── 6. PRINT SUMMARY TABLE ────────────────────────────────────────────────────
+HDR = f"{'Source':<22} {'Symbols':>9} {'SER':>10} {'BER':>10} {'Accuracy':>10} {'MSE':>10} {'EVM%':>8}"
+SEP = "─" * len(HDR)
+print(f"\n{SEP}")
+print(HDR)
+print(SEP)
+for r in rows:
+    print(f"  {r['label']:<20} {r['n_sym']:>9,d} "
+          f"{r['SER']:>10.5f} {r['BER']:>10.6f} "
+          f"{r['Accuracy']:>10.4%} {r['MSE']:>10.5f} {r['EVM']:>8.2f}%")
+print(SEP)
+
+# ── 7. QUANTISATION DEGRADATION SUMMARY ───────────────────────────────────────
+if CPP_AVAILABLE:
+    py_row  = next(r for r in rows if r['label'] == 'Python (Keras)')
+    cpp_row = next(r for r in rows if r['label'] == 'C++ Fixed-Point')
+    dq_row  = next(r for r in rows if r['label'] == 'C++ vs Python ΔQ')
+
+    ser_delta = (cpp_row['SER'] - py_row['SER']) * 1e4
+    ber_delta = (cpp_row['BER'] - py_row['BER']) * 1e4
+    print(f"\n  Quantisation penalty (C++ − Python):")
+    print(f"    ΔSER = {ser_delta:+.3f} × 10⁻⁴   |   ΔBER = {ber_delta:+.3f} × 10⁻⁴")
+    print(f"    C++ ↔ Python agreement accuracy : {dq_row['Accuracy']:.4%}")
+    print(f"    C++ ↔ Python EVM                : {dq_row['EVM']:.3f}%")
+
+# ── 8. FIGURES ─────────────────────────────────────────────────────────────────
+print("\n[4/4]  Generating plots …")
+N_PLOT = min(3000, len(tgt_I))
+
+# ┌─────────────────────────────────────────────────────────────────────────┐
+# │  Figure 1 — Constellation diagrams (2×2 or 1×3)                        │
+# └─────────────────────────────────────────────────────────────────────────┘
+n_panels = 4 if CPP_AVAILABLE else 3
+fig1, axes = plt.subplots(1, n_panels, figsize=(5 * n_panels, 5))
+fig1.suptitle('BiLSTM+CNN Equaliser — Constellation Comparison', fontsize=13, fontweight='bold')
+
+def scatter_panel(ax, I, Q, title, colour, n=N_PLOT):
+    ax.scatter(I[:n], Q[:n], s=2, alpha=0.35, c=colour, rasterized=True)
+    ax.set_title(title, fontsize=11)
+    ax.set_xlim(-5.5, 5.5); ax.set_ylim(-5.5, 5.5)
+    ax.set_xlabel('I'); ax.set_ylabel('Q')
+    ax.set_aspect('equal'); ax.grid(True, lw=0.4, alpha=0.5)
+    # Decision boundaries
+    for lvl in [-2, 0, 2]:
+        ax.axvline(lvl, color='k', lw=0.6, ls='--', alpha=0.4)
+        ax.axhline(lvl, color='k', lw=0.6, ls='--', alpha=0.4)
+
+scatter_panel(axes[0], rx_I_raw, rx_Q_raw, 'RX Input\n(Distorted)', COL['rx'])
+scatter_panel(axes[1], py_I, py_Q,          'Python (Keras)\n(Equalized)', COL['py'])
+if CPP_AVAILABLE:
+    scatter_panel(axes[2], cpp_I, cpp_Q,    'C++ Fixed-Point\n(Equalized)', COL['cpp'])
+scatter_panel(axes[-1], tgt_I, tgt_Q,       'Target\n(Clean TX)', COL['target'])
+
+plt.tight_layout()
+plt.savefig('comparison_constellation.png', dpi=120, bbox_inches='tight')
+plt.show()
+print("  Saved: comparison_constellation.png")
+
+# ┌─────────────────────────────────────────────────────────────────────────┐
+# │  Figure 2 — Metric bar charts                                           │
+# └─────────────────────────────────────────────────────────────────────────┘
+# Only show RX, Python, C++ (not the ΔQ row)
+plot_rows = [r for r in rows if 'ΔQ' not in r['label']]
+labels    = [r['label'] for r in plot_rows]
+colours   = [r['colour'] for r in plot_rows]
+ser_vals  = [r['SER']      for r in plot_rows]
+ber_vals  = [r['BER']      for r in plot_rows]
+acc_vals  = [r['Accuracy'] for r in plot_rows]
+mse_vals  = [r['MSE']      for r in plot_rows]
+evm_vals  = [r['EVM']      for r in plot_rows]
+
+fig2, axs = plt.subplots(1, 5, figsize=(18, 4))
+fig2.suptitle('BiLSTM+CNN — Performance Metrics', fontsize=13, fontweight='bold')
+
+def bar_chart(ax, vals, title, ylabel, fmt='.5f', log_scale=False):
+    bars = ax.bar(labels, vals, color=colours, edgecolor='white', linewidth=0.8, width=0.5)
+    for bar, v in zip(bars, vals):
+        ax.text(bar.get_x() + bar.get_width()/2, bar.get_height() * 1.02,
+                f'{v:{fmt}}', ha='center', va='bottom', fontsize=8)
+    ax.set_title(title, fontsize=10)
+    ax.set_ylabel(ylabel, fontsize=9)
+    ax.tick_params(axis='x', rotation=20, labelsize=8)
+    ax.grid(axis='y', alpha=0.4, lw=0.6)
+    if log_scale and min(vals) > 0:
+        ax.set_yscale('log')
+    ax.spines[['top','right']].set_visible(False)
+
+bar_chart(axs[0], ser_vals,  'Symbol Error Rate',  'SER',       fmt='.5f', log_scale=True)
+bar_chart(axs[1], ber_vals,  'Bit Error Rate',     'BER',       fmt='.6f', log_scale=True)
+bar_chart(axs[2], acc_vals,  'Accuracy',           'Accuracy',  fmt='.4%')
+bar_chart(axs[3], mse_vals,  'MSE',                'MSE',       fmt='.5f', log_scale=True)
+bar_chart(axs[4], evm_vals,  'EVM',                'EVM (%)',   fmt='.2f')
+
+plt.tight_layout()
+plt.savefig('comparison_metrics.png', dpi=120, bbox_inches='tight')
+plt.show()
+print("  Saved: comparison_metrics.png")
+
+# ┌─────────────────────────────────────────────────────────────────────────┐
+# │  Figure 3 — Error vector scatter (Python vs C++)                        │
+# └─────────────────────────────────────────────────────────────────────────┘
+if CPP_AVAILABLE:
+    fig3, axes3 = plt.subplots(1, 2, figsize=(12, 5))
+    fig3.suptitle('Error Vectors relative to Target', fontsize=13, fontweight='bold')
+
+    def error_scatter(ax, pred_I, pred_Q, title, colour):
+        err_I = (pred_I - tgt_I)[:N_PLOT]
+        err_Q = (pred_Q - tgt_Q)[:N_PLOT]
+        ax.scatter(err_I, err_Q, s=2, alpha=0.3, c=colour, rasterized=True)
+        ax.axhline(0, color='k', lw=0.8); ax.axvline(0, color='k', lw=0.8)
+        rms = np.sqrt(np.mean(err_I**2 + err_Q**2))
+        ax.set_title(f'{title}\nRMS error = {rms:.4f}', fontsize=10)
+        ax.set_xlabel('ΔI'); ax.set_ylabel('ΔQ')
+        ax.grid(True, lw=0.4, alpha=0.5); ax.set_aspect('equal')
+        ax.spines[['top','right']].set_visible(False)
+
+    error_scatter(axes3[0], py_I,  py_Q,  'Python (Keras)',  COL['py'])
+    error_scatter(axes3[1], cpp_I, cpp_Q, 'C++ Fixed-Point', COL['cpp'])
+    plt.tight_layout()
+    plt.savefig('comparison_error_vectors.png', dpi=120, bbox_inches='tight')
+    plt.show()
+    print("  Saved: comparison_error_vectors.png")
+
+# ┌─────────────────────────────────────────────────────────────────────────┐
+# │  Figure 4 — I and Q output traces (first 200 symbols)                  │
+# └─────────────────────────────────────────────────────────────────────────┘
+N_TRACE = min(200, len(tgt_I))
+fig4, (ax_i, ax_q) = plt.subplots(2, 1, figsize=(14, 6), sharex=True)
+fig4.suptitle('Output Trace — First 200 Symbols', fontsize=12, fontweight='bold')
+
+t = np.arange(N_TRACE)
+ax_i.plot(t, tgt_I[:N_TRACE],  color=COL['target'], lw=1.2, label='Target',         alpha=0.85)
+ax_i.plot(t, py_I[:N_TRACE],   color=COL['py'],     lw=1.0, label='Python (Keras)', alpha=0.8,  ls='--')
+if CPP_AVAILABLE:
+    ax_i.plot(t, cpp_I[:N_TRACE], color=COL['cpp'], lw=1.0, label='C++ Fixed-Point',alpha=0.8,  ls=':')
+ax_i.set_ylabel('I component'); ax_i.legend(fontsize=8); ax_i.grid(True, alpha=0.4)
+
+ax_q.plot(t, tgt_Q[:N_TRACE],  color=COL['target'], lw=1.2, label='Target',         alpha=0.85)
+ax_q.plot(t, py_Q[:N_TRACE],   color=COL['py'],     lw=1.0, label='Python (Keras)', alpha=0.8,  ls='--')
+if CPP_AVAILABLE:
+    ax_q.plot(t, cpp_Q[:N_TRACE], color=COL['cpp'], lw=1.0, label='C++ Fixed-Point',alpha=0.8,  ls=':')
+ax_q.set_xlabel('Symbol index'); ax_q.set_ylabel('Q component')
+ax_q.legend(fontsize=8); ax_q.grid(True, alpha=0.4)
+
+plt.tight_layout()
+plt.savefig('comparison_trace.png', dpi=120, bbox_inches='tight')
+plt.show()
+print("  Saved: comparison_trace.png")
+
+# ┌─────────────────────────────────────────────────────────────────────────┐
+# │  Figure 5 — Quantisation difference histogram (C++ − Python)           │
+# └─────────────────────────────────────────────────────────────────────────┘
+if CPP_AVAILABLE:
+    delta_I = cpp_I - py_I
+    delta_Q = cpp_Q - py_Q
+    fig5, (ah_i, ah_q) = plt.subplots(1, 2, figsize=(11, 4))
+    fig5.suptitle('Quantisation Error  (C++ Fixed-Point − Python Float)', fontsize=12)
+
+    for ax, delta, comp in [(ah_i, delta_I, 'I'), (ah_q, delta_Q, 'Q')]:
+        ax.hist(delta, bins=80, color='#6a4c93', edgecolor='white', linewidth=0.4)
+        ax.axvline(np.mean(delta), color='red',    lw=1.5, ls='--', label=f'Mean={np.mean(delta):.4f}')
+        ax.axvline(0,              color='black',  lw=1.0)
+        ax.set_title(f'{comp}-component  σ={np.std(delta):.4f}', fontsize=10)
+        ax.set_xlabel('Δ (C++ − Python)'); ax.set_ylabel('Count')
+        ax.legend(fontsize=8); ax.grid(True, alpha=0.4)
+        ax.spines[['top','right']].set_visible(False)
+
+    plt.tight_layout()
+    plt.savefig('comparison_quant_error.png', dpi=120, bbox_inches='tight')
+    plt.show()
+    print("  Saved: comparison_quant_error.png")
+
+# ── 9. FINAL SUMMARY CARD ─────────────────────────────────────────────────────
+print("\n" + "=" * 65)
+print("  FINAL SUMMARY")
+print("=" * 65)
+rx_row = next(r for r in rows if 'no EQ' in r['label'])
+py_row = next(r for r in rows if 'Python' in r['label'])
+
+print(f"\n  {'':22}  {'RX (no EQ)':>14}  {'Python':>14}", end='')
+print(f"  {'C++ FxP':>14}" if CPP_AVAILABLE else '')
+print(f"  {'SER':22}  {rx_row['SER']:>14.5f}  {py_row['SER']:>14.5f}", end='')
+print(f"  {cpp_row['SER']:>14.5f}" if CPP_AVAILABLE else '')
+print(f"  {'BER':22}  {rx_row['BER']:>14.6f}  {py_row['BER']:>14.6f}", end='')
+print(f"  {cpp_row['BER']:>14.6f}" if CPP_AVAILABLE else '')
+print(f"  {'Accuracy':22}  {rx_row['Accuracy']:>13.4%}  {py_row['Accuracy']:>13.4%}", end='')
+print(f"  {cpp_row['Accuracy']:>13.4%}" if CPP_AVAILABLE else '')
+print(f"  {'EVM (%)':22}  {rx_row['EVM']:>14.2f}  {py_row['EVM']:>14.2f}", end='')
+print(f"  {cpp_row['EVM']:>14.2f}" if CPP_AVAILABLE else '')
+
+print(f"\n  Equalisation gain (Python vs RX):")
+print(f"    SER reduction : {rx_row['SER'] / max(py_row['SER'], 1e-9):.1f}×")
+print(f"    BER reduction : {rx_row['BER'] / max(py_row['BER'], 1e-9):.1f}×")
+if CPP_AVAILABLE:
+    print(f"\n  C++ Fixed-Point fidelity vs Python:")
+    print(f"    Accuracy match: {dq_row['Accuracy']:.4%}")
+    print(f"    EVM            : {dq_row['EVM']:.3f}%")
+print("=" * 65)
+
+# ----------------------------------------
+
+# =============================================================================
+#   Section 12 — Python vs C++ vs RTL vs Target  ·  Full Comparison
+# =============================================================================
+import os
+import numpy as np
+import matplotlib.pyplot as plt
+
+# ── Configuration (must match training / export settings) ─────────────────────
+FRAC_BITS  = 14
+SCALE_Q    = 1 << FRAC_BITS          # 16384  — Q1.14 scale
+MAX_VAL    = 5.0                     # global normalisation constant
+OUTPUT_LEN = 61
+INPUT_LEN  = 81
+BITS_PER_SYMBOL = 4                  # 16-QAM
+
+CPP_OUT_FILE = '../../sim_data/weights_bilstm/output_integers.txt'
+RTL_OUT_FILE = '../../sim_data/weights_bilstm/rtl_bilstm_output.txt'   # RTL simulation output
+
+COL = {
+    'cpp':    '#e07b39',
+    'py':     '#3a86ff',
+    'target': '#2ec4b6',
+    'rx':     '#e63946',
+    'rtl':    '#8b5cf6',   # purple for RTL
+}
+
+# ── Metric helpers ─────────────────────────────────────────────────────────────
+QAM16_LEVELS = np.array([-3, -1, 1, 3], dtype=np.float32)
+
+def nearest_qam16_idx(v):
+    return np.argmin(np.abs(v[:, None] - QAM16_LEVELS[None, :]), axis=1)
+
+def compute_ser(pred_I, pred_Q, true_I, true_Q):
+    err = (nearest_qam16_idx(pred_I) != nearest_qam16_idx(true_I)) | \
+          (nearest_qam16_idx(pred_Q) != nearest_qam16_idx(true_Q))
+    return float(err.mean()), int(err.sum())
+
+def compute_ber(pred_I, pred_Q, true_I, true_Q):
+    GRAY = {0: 0b00, 1: 0b01, 2: 0b11, 3: 0b10}
+    def gray_bits(arr):
+        return np.array([GRAY[i] for i in nearest_qam16_idx(arr)], dtype=np.uint8)
+    bit_errors = 0
+    for pred, true in [(pred_I, true_I), (pred_Q, true_Q)]:
+        pb, tb = gray_bits(pred), gray_bits(true)
+        for b in range(2):
+            bit_errors += int(np.sum(((pb >> b) & 1) != ((tb >> b) & 1)))
+    total_bits = len(pred_I) * BITS_PER_SYMBOL
+    return bit_errors / total_bits, bit_errors
+
+def compute_mse(pred_I, pred_Q, true_I, true_Q):
+    return float(np.mean((pred_I - true_I)**2 + (pred_Q - true_Q)**2))
+
+def evm_percent(pred_I, pred_Q, true_I, true_Q):
+    err_pwr = np.mean((pred_I - true_I)**2 + (pred_Q - true_Q)**2)
+    ref_pwr = np.mean(true_I**2 + true_Q**2)
+    return 100.0 * np.sqrt(err_pwr / ref_pwr)
+
+def metric_row(label, pred_I, pred_Q, ref_I, ref_Q, colour=None):
+    ser_v, ser_n = compute_ser(pred_I, pred_Q, ref_I, ref_Q)
+    ber_v, ber_n = compute_ber(pred_I, pred_Q, ref_I, ref_Q)
+    acc_v        = 1.0 - ser_v
+    mse_v        = compute_mse(pred_I, pred_Q, ref_I, ref_Q)
+    evm_v        = evm_percent(pred_I, pred_Q, ref_I, ref_Q)
+    return dict(label=label, SER=ser_v, SER_n=int(ser_n),
+                BER=ber_v, BER_n=int(ber_n),
+                Accuracy=acc_v, MSE=mse_v, EVM=evm_v,
+                n_sym=len(pred_I), colour=colour)
+
+# ── 1. PYTHON MODEL INFERENCE ──────────────────────────────────────────────────
+print("=" * 70)
+print("  BiLSTM+CNN  ·  Python vs C++ vs RTL vs Target  ·  Full Comparison")
+print("=" * 70)
+
+print("\n[1/5]  Running Python (Keras) model inference …")
+y_pred_scaled = model.predict(X_test, verbose=0)          # [N, 61, 2]
+y_pred_py     = y_pred_scaled * MAX_VAL                   # physical units
+y_target      = y_test        * MAX_VAL
+N_test        = y_target.shape[0]
+
+# ── 2. LOAD C++ SIMULATOR OUTPUT ───────────────────────────────────────────────
+print(f"[2/5]  Loading C++ fixed-point output from '{CPP_OUT_FILE}' …")
+CPP_AVAILABLE = os.path.isfile(CPP_OUT_FILE)
+if not CPP_AVAILABLE:
+    print(f"       [WARNING] File not found — C++ columns will show N/A.")
+    y_pred_cpp = None
+    N_cmp = N_test
+else:
+    raw_cpp = np.loadtxt(CPP_OUT_FILE, dtype=np.int32)
+    expected_rows = N_test * OUTPUT_LEN
+    if raw_cpp.shape[0] < expected_rows:
+        print(f"       [WARNING] C++ file has {raw_cpp.shape[0]} rows; "
+              f"expected ≥{expected_rows}. Truncating to available data.")
+        n_cpp_samples = raw_cpp.shape[0] // OUTPUT_LEN
+    else:
+        n_cpp_samples = N_test
+    cpp_int        = raw_cpp[:n_cpp_samples * OUTPUT_LEN].reshape(n_cpp_samples, OUTPUT_LEN, 2)
+    y_pred_cpp     = cpp_int.astype(np.float32) / SCALE_Q * MAX_VAL
+    N_cmp          = n_cpp_samples
+    y_pred_py      = y_pred_py[:N_cmp]
+    y_target       = y_target[:N_cmp]
+    print(f"       Loaded {N_cmp} samples ({raw_cpp.shape[0]} rows).")
+
+# ── 3. LOAD RTL SIMULATOR OUTPUT ───────────────────────────────────────────────
+# RTL outputs INPUT_LEN (81) rows per inference window; only the center
+# OUTPUT_LEN (61) rows are the valid equalised symbols.  Layout:
+#   rows 0..80   → sample 0  (extract rows OFFSET_RTL : OFFSET_RTL+OUTPUT_LEN)
+#   rows 81..161 → sample 1  …
+# Total rows = N_rtl_samples × INPUT_LEN  (e.g. 72 × 81 = 5832)
+OFFSET_RTL = (INPUT_LEN - OUTPUT_LEN) // 2   # = 10
+print(f"[3/5]  Loading RTL output from '{RTL_OUT_FILE}' …")
+RTL_AVAILABLE = os.path.isfile(RTL_OUT_FILE)
+if not RTL_AVAILABLE:
+    print(f"       [WARNING] File not found — RTL columns will show N/A.")
+    y_pred_rtl = None
+else:
+    raw_rtl = np.loadtxt(RTL_OUT_FILE, dtype=np.int32)   # [N*INPUT_LEN, 2] integers
+    if raw_rtl.shape[0] % INPUT_LEN == 0:
+        # New format: INPUT_LEN rows per sample, extract center OUTPUT_LEN rows
+        n_rtl_samples = raw_rtl.shape[0] // INPUT_LEN
+        print(f"       [INFO] {raw_rtl.shape[0]} rows ÷ INPUT_LEN={INPUT_LEN} "
+              f"→ {n_rtl_samples} samples; extracting center {OUTPUT_LEN} rows (offset={OFFSET_RTL}).")
+        rtl_all = raw_rtl.reshape(n_rtl_samples, INPUT_LEN, 2)
+        rtl_int = rtl_all[:, OFFSET_RTL : OFFSET_RTL + OUTPUT_LEN, :]   # [N, 61, 2]
+    else:
+        # Fallback: flat OUTPUT_LEN blocks (old format)
+        n_rtl_samples = raw_rtl.shape[0] // OUTPUT_LEN
+        print(f"       [INFO] Row count not divisible by INPUT_LEN={INPUT_LEN}; "
+              f"treating as flat OUTPUT_LEN={OUTPUT_LEN} blocks.")
+        rtl_int = raw_rtl[:n_rtl_samples * OUTPUT_LEN].reshape(n_rtl_samples, OUTPUT_LEN, 2)
+    y_pred_rtl = rtl_int.astype(np.float32) / SCALE_Q * MAX_VAL
+    # Align all arrays to the shortest available sample count
+    N_cmp = min(N_cmp, n_rtl_samples)
+    y_pred_py  = y_pred_py[:N_cmp]
+    y_target   = y_target[:N_cmp]
+    if CPP_AVAILABLE:
+        y_pred_cpp = y_pred_cpp[:N_cmp]
+    y_pred_rtl = y_pred_rtl[:N_cmp]
+    print(f"       Loaded {N_cmp} samples ({raw_rtl.shape[0]} rows, {n_rtl_samples} windows).")
+# ── 4. FLATTEN FOR METRICS ─────────────────────────────────────────────────────
+print("[4/5]  Computing metrics …")
+
+tgt_I  = y_target[:, :, 0].flatten()
+tgt_Q  = y_target[:, :, 1].flatten()
+py_I   = y_pred_py[:, :, 0].flatten()
+py_Q   = y_pred_py[:, :, 1].flatten()
+
+rx_I_raw = X_test[:N_cmp, INPUT_LEN//2, 0] * MAX_VAL
+rx_Q_raw = X_test[:N_cmp, INPUT_LEN//2, 1] * MAX_VAL
+
+if CPP_AVAILABLE:
+    cpp_I = y_pred_cpp[:, :, 0].flatten()
+    cpp_Q = y_pred_cpp[:, :, 1].flatten()
+
+if RTL_AVAILABLE:
+    rtl_I = y_pred_rtl[:, :, 0].flatten()
+    rtl_Q = y_pred_rtl[:, :, 1].flatten()
+
+# ── 5. BUILD METRICS TABLE ─────────────────────────────────────────────────────
+rows = []
+rows.append(metric_row("RX (no EQ)",       rx_I_raw, rx_Q_raw,
+                        tgt_I[:len(rx_I_raw)], tgt_Q[:len(rx_Q_raw)], COL['rx']))
+rows.append(metric_row("Python (Keras)",   py_I,  py_Q,  tgt_I, tgt_Q, COL['py']))
+if CPP_AVAILABLE:
+    rows.append(metric_row("C++ Fixed-Point",  cpp_I, cpp_Q, tgt_I, tgt_Q, COL['cpp']))
+if RTL_AVAILABLE:
+    rows.append(metric_row("RTL",              rtl_I, rtl_Q, tgt_I, tgt_Q, COL['rtl']))
+
+# Delta rows (vs Python)
+if CPP_AVAILABLE:
+    rows.append(metric_row("C++ vs Python ΔQ", cpp_I, cpp_Q, py_I, py_Q, '#888888'))
+if RTL_AVAILABLE:
+    rows.append(metric_row("RTL vs Python ΔQ", rtl_I, rtl_Q, py_I, py_Q, '#aaaaaa'))
+if CPP_AVAILABLE and RTL_AVAILABLE:
+    rows.append(metric_row("RTL vs C++ ΔQ",    rtl_I, rtl_Q, cpp_I, cpp_Q, '#bbbbbb'))
+
+# ── 6. PRINT SUMMARY TABLE ────────────────────────────────────────────────────
+HDR = (f"{'Source':<24} {'Symbols':>9} {'SER':>10} {'BER':>10} "
+       f"{'Accuracy':>10} {'MSE':>10} {'EVM%':>8}")
+SEP = "─" * len(HDR)
+print(f"\n{SEP}")
+print(HDR)
+print(SEP)
+for r in rows:
+    print(f"  {r['label']:<22} {r['n_sym']:>9,d} "
+          f"{r['SER']:>10.5f} {r['BER']:>10.6f} "
+          f"{r['Accuracy']:>10.4%} {r['MSE']:>10.5f} {r['EVM']:>8.2f}%")
+print(SEP)
+
+# ── 7. DEGRADATION SUMMARY ────────────────────────────────────────────────────
+py_row  = next(r for r in rows if r['label'] == 'Python (Keras)')
+
+if CPP_AVAILABLE:
+    cpp_row = next(r for r in rows if r['label'] == 'C++ Fixed-Point')
+    dq_cpp  = next(r for r in rows if r['label'] == 'C++ vs Python ΔQ')
+    print(f"\n  Quantisation penalty (C++ − Python):")
+    print(f"    ΔSER = {(cpp_row['SER'] - py_row['SER'])*1e4:+.3f} × 10⁻⁴   "
+          f"|   ΔBER = {(cpp_row['BER'] - py_row['BER'])*1e4:+.3f} × 10⁻⁴")
+    print(f"    C++ ↔ Python agreement accuracy : {dq_cpp['Accuracy']:.4%}")
+    print(f"    C++ ↔ Python EVM                : {dq_cpp['EVM']:.3f}%")
+
+if RTL_AVAILABLE:
+    rtl_row = next(r for r in rows if r['label'] == 'RTL')
+    dq_rtl  = next(r for r in rows if r['label'] == 'RTL vs Python ΔQ')
+    print(f"\n  RTL penalty (RTL − Python):")
+    print(f"    ΔSER = {(rtl_row['SER'] - py_row['SER'])*1e4:+.3f} × 10⁻⁴   "
+          f"|   ΔBER = {(rtl_row['BER'] - py_row['BER'])*1e4:+.3f} × 10⁻⁴")
+    print(f"    RTL ↔ Python agreement accuracy : {dq_rtl['Accuracy']:.4%}")
+    print(f"    RTL ↔ Python EVM                : {dq_rtl['EVM']:.3f}%")
+
+if CPP_AVAILABLE and RTL_AVAILABLE:
+    dq_rtl_cpp = next(r for r in rows if r['label'] == 'RTL vs C++ ΔQ')
+    print(f"\n  RTL vs C++ Fixed-Point agreement:")
+    print(f"    Agreement accuracy : {dq_rtl_cpp['Accuracy']:.4%}")
+    print(f"    EVM                : {dq_rtl_cpp['EVM']:.3f}%")
+
+# ── 8. FIGURES ─────────────────────────────────────────────────────────────────
+print("\n[5/5]  Generating plots …")
+N_PLOT  = min(3000, len(tgt_I))
+N_TRACE = min(200,  len(tgt_I))
+
+# ┌─────────────────────────────────────────────────────────────────────────┐
+# │  Figure 1 — Constellation diagrams                                      │
+# └─────────────────────────────────────────────────────────────────────────┘
+panels = [("RX Input\n(Distorted)",       rx_I_raw, rx_Q_raw, COL['rx']),
+          ("Python (Keras)\n(Equalized)", py_I,     py_Q,     COL['py'])]
+if CPP_AVAILABLE:
+    panels.append(("C++ Fixed-Point\n(Equalized)", cpp_I, cpp_Q, COL['cpp']))
+if RTL_AVAILABLE:
+    panels.append(("RTL\n(Equalized)", rtl_I, rtl_Q, COL['rtl']))
+panels.append(("Target\n(Clean TX)", tgt_I, tgt_Q, COL['target']))
+
+fig1, axes = plt.subplots(1, len(panels), figsize=(5 * len(panels), 5))
+fig1.suptitle('BiLSTM+CNN Equaliser — Constellation Comparison', fontsize=13, fontweight='bold')
+
+def scatter_panel(ax, I, Q, title, colour, n=N_PLOT):
+    ax.scatter(I[:n], Q[:n], s=2, alpha=0.35, c=colour, rasterized=True)
+    ax.set_title(title, fontsize=11)
+    ax.set_xlim(-5.5, 5.5); ax.set_ylim(-5.5, 5.5)
+    ax.set_xlabel('I'); ax.set_ylabel('Q')
+    ax.set_aspect('equal'); ax.grid(True, lw=0.4, alpha=0.5)
+    for lvl in [-2, 0, 2]:
+        ax.axvline(lvl, color='k', lw=0.6, ls='--', alpha=0.4)
+        ax.axhline(lvl, color='k', lw=0.6, ls='--', alpha=0.4)
+
+for ax, (title, I, Q, col) in zip(axes, panels):
+    scatter_panel(ax, I, Q, title, col)
+
+plt.tight_layout()
+plt.savefig('rtl_comparison_constellation.png', dpi=120, bbox_inches='tight')
+plt.show()
+print("  Saved: rtl_comparison_constellation.png")
+
+# ┌─────────────────────────────────────────────────────────────────────────┐
+# │  Figure 2 — Metric bar charts                                           │
+# └─────────────────────────────────────────────────────────────────────────┘
+plot_rows = [r for r in rows if 'ΔQ' not in r['label']]
+labels    = [r['label']    for r in plot_rows]
+colours   = [r['colour']   for r in plot_rows]
+ser_vals  = [r['SER']      for r in plot_rows]
+ber_vals  = [r['BER']      for r in plot_rows]
+acc_vals  = [r['Accuracy'] for r in plot_rows]
+mse_vals  = [r['MSE']      for r in plot_rows]
+evm_vals  = [r['EVM']      for r in plot_rows]
+
+fig2, axs = plt.subplots(1, 5, figsize=(20, 5))
+fig2.suptitle('BiLSTM+CNN — Performance Metrics (Python vs C++ vs RTL)', fontsize=13, fontweight='bold')
+
+def bar_chart(ax, vals, title, ylabel, fmt='.5f', log_scale=False):
+    bars = ax.bar(labels, vals, color=colours, edgecolor='white', linewidth=0.8, width=0.5)
+    for bar, v in zip(bars, vals):
+        ax.text(bar.get_x() + bar.get_width()/2, bar.get_height() * 1.02,
+                f'{v:{fmt}}', ha='center', va='bottom', fontsize=7.5)
+    ax.set_title(title, fontsize=10)
+    ax.set_ylabel(ylabel, fontsize=9)
+    ax.tick_params(axis='x', rotation=25, labelsize=8)
+    ax.grid(axis='y', alpha=0.4, lw=0.6)
+    if log_scale and min(vals) > 0:
+        ax.set_yscale('log')
+    ax.spines[['top','right']].set_visible(False)
+
+bar_chart(axs[0], ser_vals, 'Symbol Error Rate', 'SER',      fmt='.5f', log_scale=True)
+bar_chart(axs[1], ber_vals, 'Bit Error Rate',    'BER',      fmt='.6f', log_scale=True)
+bar_chart(axs[2], acc_vals, 'Accuracy',          'Accuracy', fmt='.4%')
+bar_chart(axs[3], mse_vals, 'MSE',               'MSE',      fmt='.5f', log_scale=True)
+bar_chart(axs[4], evm_vals, 'EVM',               'EVM (%)',  fmt='.2f')
+
+plt.tight_layout()
+plt.savefig('rtl_comparison_metrics.png', dpi=120, bbox_inches='tight')
+plt.show()
+print("  Saved: rtl_comparison_metrics.png")
+
+# ┌─────────────────────────────────────────────────────────────────────────┐
+# │  Figure 3 — Error vector scatter (Python, C++, RTL vs Target)           │
+# └─────────────────────────────────────────────────────────────────────────┘
+ev_panels = [("Python (Keras)", py_I, py_Q, COL['py'])]
+if CPP_AVAILABLE:
+    ev_panels.append(("C++ Fixed-Point", cpp_I, cpp_Q, COL['cpp']))
+if RTL_AVAILABLE:
+    ev_panels.append(("RTL", rtl_I, rtl_Q, COL['rtl']))
+
+fig3, axes3 = plt.subplots(1, len(ev_panels), figsize=(6 * len(ev_panels), 5))
+if len(ev_panels) == 1:
+    axes3 = [axes3]
+fig3.suptitle('Error Vectors relative to Target', fontsize=13, fontweight='bold')
+
+def error_scatter(ax, pred_I, pred_Q, title, colour):
+    err_I = (pred_I - tgt_I)[:N_PLOT]
+    err_Q = (pred_Q - tgt_Q)[:N_PLOT]
+    ax.scatter(err_I, err_Q, s=2, alpha=0.3, c=colour, rasterized=True)
+    ax.axhline(0, color='k', lw=0.8); ax.axvline(0, color='k', lw=0.8)
+    rms = np.sqrt(np.mean(err_I**2 + err_Q**2))
+    ax.set_title(f'{title}\nRMS error = {rms:.4f}', fontsize=10)
+    ax.set_xlabel('ΔI'); ax.set_ylabel('ΔQ')
+    ax.grid(True, lw=0.4, alpha=0.5); ax.set_aspect('equal')
+    ax.spines[['top','right']].set_visible(False)
+
+for ax, (title, I, Q, col) in zip(axes3, ev_panels):
+    error_scatter(ax, I, Q, title, col)
+
+plt.tight_layout()
+plt.savefig('rtl_comparison_error_vectors.png', dpi=120, bbox_inches='tight')
+plt.show()
+print("  Saved: rtl_comparison_error_vectors.png")
+
+# ┌─────────────────────────────────────────────────────────────────────────┐
+# │  Figure 4 — I and Q output traces (first 200 symbols)                  │
+# └─────────────────────────────────────────────────────────────────────────┘
+t = np.arange(N_TRACE)
+fig4, (ax_i, ax_q) = plt.subplots(2, 1, figsize=(14, 6), sharex=True)
+fig4.suptitle('Output Trace — First 200 Symbols (Python vs C++ vs RTL vs Target)',
+              fontsize=12, fontweight='bold')
+
+ax_i.plot(t, tgt_I[:N_TRACE],  color=COL['target'], lw=1.4, label='Target',          alpha=0.9)
+ax_i.plot(t, py_I[:N_TRACE],   color=COL['py'],     lw=1.0, label='Python (Keras)',  alpha=0.8, ls='--')
+if CPP_AVAILABLE:
+    ax_i.plot(t, cpp_I[:N_TRACE], color=COL['cpp'],  lw=1.0, label='C++ Fixed-Point', alpha=0.8, ls=':')
+if RTL_AVAILABLE:
+    ax_i.plot(t, rtl_I[:N_TRACE], color=COL['rtl'],  lw=1.0, label='RTL',             alpha=0.8, ls='-.')
+ax_i.set_ylabel('I component'); ax_i.legend(fontsize=8); ax_i.grid(True, alpha=0.4)
+
+ax_q.plot(t, tgt_Q[:N_TRACE],  color=COL['target'], lw=1.4, label='Target',          alpha=0.9)
+ax_q.plot(t, py_Q[:N_TRACE],   color=COL['py'],     lw=1.0, label='Python (Keras)',  alpha=0.8, ls='--')
+if CPP_AVAILABLE:
+    ax_q.plot(t, cpp_Q[:N_TRACE], color=COL['cpp'],  lw=1.0, label='C++ Fixed-Point', alpha=0.8, ls=':')
+if RTL_AVAILABLE:
+    ax_q.plot(t, rtl_Q[:N_TRACE], color=COL['rtl'],  lw=1.0, label='RTL',             alpha=0.8, ls='-.')
+ax_q.set_xlabel('Symbol index'); ax_q.set_ylabel('Q component')
+ax_q.legend(fontsize=8); ax_q.grid(True, alpha=0.4)
+
+plt.tight_layout()
+plt.savefig('rtl_comparison_trace.png', dpi=120, bbox_inches='tight')
+plt.show()
+print("  Saved: rtl_comparison_trace.png")
+
+# ┌─────────────────────────────────────────────────────────────────────────┐
+# │  Figure 5 — Quantisation difference histograms                          │
+# └─────────────────────────────────────────────────────────────────────────┘
+hist_panels = []
+if CPP_AVAILABLE:
+    hist_panels.append(("C++ Fixed-Point − Python",   cpp_I - py_I, cpp_Q - py_Q, '#6a4c93'))
+if RTL_AVAILABLE:
+    hist_panels.append(("RTL − Python",               rtl_I - py_I, rtl_Q - py_Q, '#059669'))
+if CPP_AVAILABLE and RTL_AVAILABLE:
+    hist_panels.append(("RTL − C++ Fixed-Point",      rtl_I - cpp_I, rtl_Q - cpp_Q, '#d97706'))
+
+if hist_panels:
+    fig5, axs5 = plt.subplots(len(hist_panels), 2,
+                               figsize=(11, 4 * len(hist_panels)))
+    if len(hist_panels) == 1:
+        axs5 = [axs5]
+    fig5.suptitle('Quantisation Error Histograms', fontsize=12, fontweight='bold')
+
+    for row_axs, (title, dI, dQ, col) in zip(axs5, hist_panels):
+        for ax, delta, comp in [(row_axs[0], dI, 'I'), (row_axs[1], dQ, 'Q')]:
+            ax.hist(delta, bins=80, color=col, edgecolor='white', linewidth=0.4)
+            ax.axvline(np.mean(delta), color='red', lw=1.5, ls='--',
+                       label=f'Mean={np.mean(delta):.4f}')
+            ax.axvline(0, color='black', lw=1.0)
+            ax.set_title(f'{title}  [{comp}]  σ={np.std(delta):.4f}', fontsize=9)
+            ax.set_xlabel(f'Δ {comp}'); ax.set_ylabel('Count')
+            ax.legend(fontsize=8); ax.grid(True, alpha=0.4)
+            ax.spines[['top','right']].set_visible(False)
+
+    plt.tight_layout()
+    plt.savefig('rtl_comparison_quant_error.png', dpi=120, bbox_inches='tight')
+    plt.show()
+    print("  Saved: rtl_comparison_quant_error.png")
+
+# ── 9. FINAL SUMMARY CARD ─────────────────────────────────────────────────────
+print("\n" + "=" * 70)
+print("  FINAL SUMMARY  —  Python vs C++ vs RTL vs Target")
+print("=" * 70)
+
+rx_row = next(r for r in rows if 'no EQ' in r['label'])
+py_row = next(r for r in rows if 'Python' in r['label'])
+
+header = f"  {'':22}  {'RX (no EQ)':>14}  {'Python':>14}"
+if CPP_AVAILABLE:
+    header += f"  {'C++ FxP':>14}"
+if RTL_AVAILABLE:
+    header += f"  {'RTL':>14}"
+print(header)
+
+for metric, key, fmt in [('SER', 'SER', '>14.5f'), ('BER', 'BER', '>14.6f'),
+                          ('Accuracy', 'Accuracy', '>13.4%'), ('EVM (%)', 'EVM', '>14.2f')]:
+    line = f"  {metric:22}  {rx_row[key]:{fmt}}  {py_row[key]:{fmt}}"
+    if CPP_AVAILABLE:
+        line += f"  {cpp_row[key]:{fmt}}"
+    if RTL_AVAILABLE:
+        line += f"  {rtl_row[key]:{fmt}}"
+    print(line)
+
+print(f"\n  Equalisation gain (Python vs RX):")
+print(f"    SER reduction : {rx_row['SER'] / max(py_row['SER'], 1e-9):.1f}×")
+print(f"    BER reduction : {rx_row['BER'] / max(py_row['BER'], 1e-9):.1f}×")
+
+if CPP_AVAILABLE:
+    print(f"\n  C++ Fixed-Point fidelity vs Python:")
+    print(f"    Accuracy match : {dq_cpp['Accuracy']:.4%}")
+    print(f"    EVM            : {dq_cpp['EVM']:.3f}%")
+
+if RTL_AVAILABLE:
+    print(f"\n  RTL fidelity vs Python:")
+    print(f"    Accuracy match : {dq_rtl['Accuracy']:.4%}")
+    print(f"    EVM            : {dq_rtl['EVM']:.3f}%")
+
+if CPP_AVAILABLE and RTL_AVAILABLE:
+    print(f"\n  RTL vs C++ Fixed-Point:")
+    print(f"    Accuracy match : {dq_rtl_cpp['Accuracy']:.4%}")
+    print(f"    EVM            : {dq_rtl_cpp['EVM']:.3f}%")
+
+print("=" * 70)
+
+
+# ----------------------------------------
+
+
+
+# ----------------------------------------
+

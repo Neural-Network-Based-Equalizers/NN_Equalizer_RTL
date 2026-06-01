@@ -1,0 +1,151 @@
+m255
+K4
+z2
+!s12c _opt
+Z0 !s99 nomlopt
+!s11f vlog 2024.1 2024.02, Feb  1 2024
+13
+!s112 1.1
+!i10d 8192
+!i10e 25
+!i10f 100
+cModel Technology
+Z1 dD:/Projects/GP_NN equalizer/NN_Equalizer_RTL-Mostafa&Mahmoud-LSTM
+T_opt
+!s110 1780344197
+Va7DRo7IQ?=kC:eZV^@c<@3
+04 17 4 work tb_bilstm_cnn_top fast 0
+=1-c03532d64e5b-6a1de584-350-a60
+R0
+!s12f OEM100
+!s12b OEM100
+!s124 OEM100
+o-quiet -auto_acc_if_foreign -work work
+Z2 tCvgOpt 0
+n@_opt
+OL;O;2024.1;79
+vbilstm_cnn_top
+Z3 2rtl_bilstm/bilstm_cnn_top.sv|rtl_bilstm/conv1d_layer.sv|rtl_bilstm/lstm_cell.sv|tb/tb_bilstm_cnn_top.sv
+Z4 DXx6 sv_std 3 std 0 22 9oUSJO;AeEaW`l:M@^WG92
+Z5 !s110 1780344196
+!i10b 1
+!s100 dklZ`0?U>EH[1RMnbN`4e0
+I6k_lQ[`?kmkMaMJ1B?]EZ0
+S1
+R1
+Z6 w1780341303
+Z7 8rtl_bilstm/bilstm_cnn_top.sv
+Z8 Frtl_bilstm/bilstm_cnn_top.sv
+!i122 0
+L0 6 176
+Z9 VDg1SIo80bB@j0V0VzS_@n1
+Z10 OL;L;2024.1;79
+r1
+!s85 0
+31
+Z11 !s108 1780344196.000000
+Z12 !s107 tb/tb_bilstm_cnn_top.sv|rtl_bilstm/lstm_cell.sv|rtl_bilstm/conv1d_layer.sv|rtl_bilstm/bilstm_cnn_top.sv|
+Z13 !s90 rtl_bilstm/bilstm_cnn_top.sv|rtl_bilstm/conv1d_layer.sv|rtl_bilstm/lstm_cell.sv|tb/tb_bilstm_cnn_top.sv|
+!i113 0
+Z14 o-L mtiAvm -L mtiRnm -L mtiOvm -L mtiUvm -L mtiUPF -L infact
+R2
+vconv1d_layer
+R3
+R4
+R5
+!i10b 1
+!s100 WRQRzbV_S9?P8PzJdo>[=2
+I;1<`OmhMFOSLeHd8L7G4E1
+S1
+R1
+R6
+8rtl_bilstm/conv1d_layer.sv
+Frtl_bilstm/conv1d_layer.sv
+!i122 0
+L0 6 110
+R9
+R10
+r1
+!s85 0
+31
+R11
+R12
+R13
+!i113 0
+R14
+R2
+vlstm_cell
+R3
+R4
+R5
+!i10b 1
+!s100 lg:9I08YIcLW5POzk?h980
+IC[8CiL[Q^daFfbmIBm^?P2
+S1
+R1
+R6
+8rtl_bilstm/lstm_cell.sv
+Frtl_bilstm/lstm_cell.sv
+!i122 0
+L0 6 161
+R9
+R10
+r1
+!s85 0
+31
+R11
+R12
+R13
+!i113 0
+R14
+R2
+vlstm_cell_flat
+R3
+R4
+R5
+!i10b 1
+!s100 _YYVfV;MZ1`9jR=>]2QAa1
+I3U5zLnIzQGQlG4mVaQP[i1
+S1
+R1
+R6
+R7
+R8
+!i122 0
+L0 183 49
+R9
+R10
+r1
+!s85 0
+31
+R11
+R12
+R13
+!i113 0
+R14
+R2
+vtb_bilstm_cnn_top
+R3
+R4
+R5
+!i10b 1
+!s100 jlEXghDl_;QAS<G?O]0Z81
+ImOfFnFY>@V2[4SYfH>elW3
+S1
+R1
+R6
+8tb/tb_bilstm_cnn_top.sv
+Ftb/tb_bilstm_cnn_top.sv
+!i122 0
+L0 9 162
+R9
+R10
+r1
+!s85 0
+31
+R11
+R12
+R13
+!i113 0
+R14
+R2
