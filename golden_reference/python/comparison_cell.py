@@ -96,15 +96,18 @@ def compute_ser(pred_I, pred_Q, true_I, true_Q):
     return float(err.mean()), int(err.sum())
 
 def compute_ber(pred_I, pred_Q, true_I, true_Q):
-    GRAY = {0: 0b00, 1: 0b01, 2: 0b11, 3: 0b10}
-    def gray_bits(arr):
-        return np.array([GRAY[i] for i in nearest_qam16_idx(arr)], dtype=np.uint8)
+    """Vectorised Gray-coded BER for 16-QAM."""
+    GRAY = np.array([0b00, 0b01, 0b11, 0b10], dtype=np.uint8)  # index -> gray code
+    p_idx_I = nearest_qam16_idx(pred_I);  p_idx_Q = nearest_qam16_idx(pred_Q)
+    t_idx_I = nearest_qam16_idx(true_I);  t_idx_Q = nearest_qam16_idx(true_Q)
+    p_gray_I = GRAY[p_idx_I];  p_gray_Q = GRAY[p_idx_Q]
+    t_gray_I = GRAY[t_idx_I];  t_gray_Q = GRAY[t_idx_Q]
     bit_errors = 0
-    for pred, true in [(pred_I, true_I), (pred_Q, true_Q)]:
-        pb, tb = gray_bits(pred), gray_bits(true)
-        for b in range(2):
-            bit_errors += int(np.sum(((pb >> b) & 1) != ((tb >> b) & 1)))
-    return bit_errors / (len(pred_I) * BITS_PER_SYMBOL), bit_errors
+    for b in range(2):
+        bit_errors += int(np.sum(((p_gray_I >> b) & 1) != ((t_gray_I >> b) & 1)))
+        bit_errors += int(np.sum(((p_gray_Q >> b) & 1) != ((t_gray_Q >> b) & 1)))
+    total_bits = len(pred_I) * BITS_PER_SYMBOL
+    return bit_errors / total_bits, bit_errors
 
 def compute_mse(pred_I, pred_Q, true_I, true_Q):
     return float(np.mean((pred_I - true_I)**2 + (pred_Q - true_Q)**2))
@@ -143,6 +146,15 @@ py_data = load_iq_flat(PY_EXPECTED_FILE, scale=True)
 if py_data is None:
     raise FileNotFoundError(f"Python expected output file not found: {PY_EXPECTED_FILE}")
 print(f"       {py_data.shape[0]} rows loaded from expected_outputs.txt")
+
+# Validate: expected_outputs.txt must have same row count as target_voltages.txt
+if py_data.shape[0] != tgt_data.shape[0]:
+    raise ValueError(
+        f"expected_outputs.txt has {py_data.shape[0]} rows but "
+        f"target_voltages.txt has {tgt_data.shape[0]} rows.\n"
+        f"They do not match -- expected_outputs.txt was generated from a "
+        f"different dataset.\n"
+        f"Fix: run the 'setup_expected_outputs.py' cell once to regenerate it.")
 
 # ── 3. LOAD C++ SIMULATOR OUTPUT ──────────────────────────────────────────────
 print(f"\n[3/5]  Loading C++ output from '{CPP_OUT_FILE}' ...")
