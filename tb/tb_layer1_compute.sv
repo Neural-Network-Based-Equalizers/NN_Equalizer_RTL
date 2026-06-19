@@ -45,7 +45,7 @@ module tb_layer1_compute ();
 
             // Deterministic handshake: wait for this transaction output pulse
             timeout = 0;
-            while (!valid_out && timeout < 20) begin
+            while (!valid_out && timeout < 25) begin
                 @(posedge clk);
                 #1;
                 timeout++;

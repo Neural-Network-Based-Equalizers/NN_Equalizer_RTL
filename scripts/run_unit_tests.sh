@@ -23,7 +23,7 @@ fi
 
 # Test 2: Layer1 Compute Module
 echo "[2/4] Testing layer1_compute..."
-iverilog $VERILOG_FLAGS -o $SIM_DIR/test_layer1.vvp tb_layer1_compute.sv ../rtl/layer1_compute.sv ../rtl/input_window_ctrl.sv
+iverilog $VERILOG_FLAGS -o $SIM_DIR/test_layer1.vvp tb_layer1_compute.sv ../rtl/layer1_compute.sv ../rtl/rom_macros.sv
 if [ $? -eq 0 ]; then
     vvp $SIM_DIR/test_layer1.vvp > $SIM_DIR/test_layer1.log
     if grep -q "ERROR" $SIM_DIR/test_layer1.log; then
@@ -37,7 +37,7 @@ fi
 
 # Test 3: Layer2 Compute Module  
 echo "[3/4] Testing layer2_compute..."
-iverilog $VERILOG_FLAGS -o $SIM_DIR/test_layer2.vvp tb_layer2_compute.sv ../rtl/layer2_compute.sv
+iverilog $VERILOG_FLAGS -o $SIM_DIR/test_layer2.vvp tb_layer2_compute.sv ../rtl/layer2_compute.sv ../rtl/rom_macros.sv
 if [ $? -eq 0 ]; then
     vvp $SIM_DIR/test_layer2.vvp > $SIM_DIR/test_layer2.log
     if grep -q "ERROR" $SIM_DIR/test_layer2.log; then
@@ -51,7 +51,7 @@ fi
 
 # Test 4: Layer3 Compute Module
 echo "[4/4] Testing layer3_compute..."
-iverilog $VERILOG_FLAGS -o $SIM_DIR/test_layer3.vvp tb_layer3_compute.sv ../rtl/layer3_compute.sv
+iverilog $VERILOG_FLAGS -o $SIM_DIR/test_layer3.vvp tb_layer3_compute.sv ../rtl/layer3_compute.sv ../rtl/rom_macros.sv
 if [ $? -eq 0 ]; then
     vvp $SIM_DIR/test_layer3.vvp > $SIM_DIR/test_layer3.log 2>&1
     if grep -q "ERROR" $SIM_DIR/test_layer3.log; then

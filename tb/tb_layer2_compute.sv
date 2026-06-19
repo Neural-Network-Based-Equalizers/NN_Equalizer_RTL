@@ -38,8 +38,8 @@ module tb_layer2_compute ();
             @(posedge clk);
             #1;
             valid_in = 0;
-            // Layer2 consumes 6 ticks
-            repeat (5) @(posedge clk);
+            // Layer2 consumes 7 ticks (1 ROM fetch + 6 accumulate)
+            repeat (6) @(posedge clk);
             expected_outputs++;
         end
     endtask

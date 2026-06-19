@@ -43,12 +43,12 @@ module tb_neural_eq_top();
             @(posedge clk);
             
             valid_in = 0; 
-            repeat(5) @(posedge clk); // 1+5 = 6-cycle period (bottleneck rate)
+            repeat(7) @(posedge clk); // 1+7 = 8-cycle period (matches 7-tick bottleneck)
         end
         
         // Wait for pipeline to drain + auto-flush timeout
         $display("--- Waiting for Auto-Flush... ---");
-        repeat(200) @(posedge clk); 
+        repeat(300) @(posedge clk); 
         
         $fclose(out_file);
         $display("--- Simulation Finished ---");
