@@ -1,0 +1,159 @@
+<mxfile host="app.diagrams.net" agent="Claude">
+  <diagram name="Neuron MAC Pipeline Signal Flow" id="neq-mac-sf">
+    <mxGraphModel dx="1858" dy="1025" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1100" pageHeight="700" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="n_title" parent="1" style="text;html=1;fontSize=16;fontStyle=1;align=left;" value="Per-neuron MAC pipeline (shared shape across layer1/2/3_compute, one neuron i)" vertex="1">
+          <mxGeometry height="30" width="800" x="90" y="70" as="geometry" />
+        </mxCell>
+        <mxCell id="n_subtitle" parent="1" style="text;html=1;fontSize=11;align=left;fontColor=#666666;" value="L1: 3 mult lanes, 3 fetch ticks (tick 2-4), fire tick 7 | L2/L3: 6 mult lanes (dual ROM bank), 6 fetch ticks (tick 2-7), fire tick 9" vertex="1">
+          <mxGeometry height="20" width="900" x="90" y="98" as="geometry" />
+        </mxCell>
+        <mxCell id="n_addr" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" value="w_addr counter&#xa;(i x N_FETCH) + (tick-1)" vertex="1">
+          <mxGeometry height="45" width="160" x="200" y="215" as="geometry" />
+        </mxCell>
+        <mxCell id="n_rom" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" value="Weight ROM macro(s)&#xa;(1 bank: L1; 2 banks A/B: L2,L3)&#xa;1-cycle sync read" vertex="1">
+          <mxGeometry height="55" width="180" x="400" y="210" as="geometry" />
+        </mxCell>
+        <mxCell id="n_biasrom" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" value="Bias ROM macro&#xa;addr = i" vertex="1">
+          <mxGeometry height="45" width="180" x="310" y="407" as="geometry" />
+        </mxCell>
+        <mxCell id="n_inmux" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" value="input mux&#xa;(selects latched window/&#xa;prev-layer outputs by tick)" vertex="1">
+          <mxGeometry height="55" width="180" x="400" y="300" as="geometry" />
+        </mxCell>
+        <mxCell id="n_m1" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=14;fontStyle=1;" value="x" vertex="1">
+          <mxGeometry height="40" width="40" x="650" y="217.5" as="geometry" />
+        </mxCell>
+        <mxCell id="n_m2" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=14;fontStyle=1;" value="x" vertex="1">
+          <mxGeometry height="40" width="40" x="650" y="307.5" as="geometry" />
+        </mxCell>
+        <mxCell id="n_mdots" parent="1" style="text;html=1;fontSize=12;align=center;" value="... (up to 6 lanes)" vertex="1">
+          <mxGeometry height="30" width="160" x="620" y="400" as="geometry" />
+        </mxCell>
+        <mxCell id="n_p1" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=10;" value="z-1&#xa;p1_reg" vertex="1">
+          <mxGeometry height="40" width="60" x="740" y="217.5" as="geometry" />
+        </mxCell>
+        <mxCell id="n_p2" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=10;" value="z-1&#xa;p2_reg" vertex="1">
+          <mxGeometry height="40" width="60" x="740" y="307.5" as="geometry" />
+        </mxCell>
+        <mxCell id="n_add1" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=18;fontStyle=1;" value="+" vertex="1">
+          <mxGeometry height="40" width="40" x="830" y="265" as="geometry" />
+        </mxCell>
+        <mxCell id="n_sum1" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=10;" value="z-1&#xa;sum1_reg" vertex="1">
+          <mxGeometry height="40" width="70" x="900" y="265" as="geometry" />
+        </mxCell>
+        <mxCell id="n_addtreenote" parent="1" style="text;html=1;fontSize=10;align=left;fontColor=#666666;" value="L1: pairs p1+p2 -&gt; sum1_reg, p3 delayed separately&#xa;L2/L3: 3 adders -&gt; sum1/sum2/sum3_reg (6 lanes -&gt; 3 sums)" vertex="1">
+          <mxGeometry height="35" width="320" x="815" y="305" as="geometry" />
+        </mxCell>
+        <mxCell id="n_accadd" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=18;fontStyle=1;" value="+" vertex="1">
+          <mxGeometry height="40" width="40" x="1100" y="265" as="geometry" />
+        </mxCell>
+        <mxCell id="n_accz" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" value="z-1&#xa;acc" vertex="1">
+          <mxGeometry height="40" width="60" x="1090" y="335" as="geometry" />
+        </mxCell>
+        <mxCell id="n_accnote" parent="1" style="text;html=1;fontSize=10;align=left;fontColor=#666666;" value="acc += sum1_reg + sum2_reg + sum3_reg,&amp;nbsp;&lt;div data--h-bstatus=&quot;0OBSERVED&quot;&gt;starting tick&amp;gt;=4&amp;nbsp;&lt;/div&gt;&lt;div data--h-bstatus=&quot;0OBSERVED&quot;&gt;(delayed 2 cyc to match pipeline)&lt;/div&gt;" vertex="1">
+          <mxGeometry height="60" width="200" x="1150" y="215" as="geometry" />
+        </mxCell>
+        <mxCell id="n_shift" parent="1" style="text;html=1;fontSize=11;align=center;" value="&gt;&gt;14 (arith)" vertex="1">
+          <mxGeometry height="20" width="90" x="890" y="380" as="geometry" />
+        </mxCell>
+        <mxCell id="n_badd" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=18;fontStyle=1;" value="+" vertex="1">
+          <mxGeometry height="35" width="35" x="1030" y="417" as="geometry" />
+        </mxCell>
+        <mxCell id="n_relu" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=10;" value="ReLU&#xa;(L1, L2 only;&#xa;L3 = linear, skip)" vertex="1">
+          <mxGeometry height="50" width="100" x="1110" y="410" as="geometry" />
+        </mxCell>
+        <mxCell id="n_sat" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=10;" value="sat16&#xa;[-32768,32767]" vertex="1">
+          <mxGeometry height="40" width="100" x="930" y="485" as="geometry" />
+        </mxCell>
+        <mxCell id="n_out" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" value="z-1&#xa;l*_out[i]" vertex="1">
+          <mxGeometry height="40" width="100" x="750" y="485" as="geometry" />
+        </mxCell>
+        <mxCell id="n_firenote" parent="1" style="text;html=1;fontSize=10;align=center;fontColor=#666666;" value="fired only at the final tick (7 for L1, 9 for L2/L3); registered output, single-cycle valid_out pulse from the layer&#39;s busy/tick controller" vertex="1">
+          <mxGeometry height="35" width="500" x="650" y="545" as="geometry" />
+        </mxCell>
+        <mxCell id="e_1" edge="1" parent="1" source="n_addr" style="endArrow=open;html=1;" target="n_rom">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_2" edge="1" parent="1" source="n_inmux" style="endArrow=open;html=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;exitDx=0;exitDy=0;" target="n_m1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_3" edge="1" parent="1" source="n_inmux" style="endArrow=open;html=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;exitDx=0;exitDy=0;" target="n_m2">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_4" edge="1" parent="1" source="n_rom" style="endArrow=open;html=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="n_m1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_5" edge="1" parent="1" source="n_rom" style="endArrow=open;html=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;exitDx=0;exitDy=0;" target="n_m2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_6" edge="1" parent="1" source="n_m1" style="endArrow=open;html=1;" target="n_p1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_7" edge="1" parent="1" source="n_m2" style="endArrow=open;html=1;" target="n_p2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_8" edge="1" parent="1" source="n_p1" style="endArrow=open;html=1;" target="n_add1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_9" edge="1" parent="1" source="n_p2" style="endArrow=open;html=1;" target="n_add1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_10" edge="1" parent="1" source="n_add1" style="endArrow=open;html=1;" target="n_sum1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_11" edge="1" parent="1" source="n_sum1" style="endArrow=open;html=1;" target="n_accadd">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_12" edge="1" parent="1" source="n_accz" style="endArrow=open;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="n_accadd">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1170" y="355" />
+              <mxPoint x="1170" y="285" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_13" edge="1" parent="1" source="n_accadd" style="endArrow=open;html=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="n_accz">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_14" edge="1" parent="1" source="n_accz" style="endArrow=open;html=1;exitX=0;exitY=0.5;entryX=0.5;entryY=0;entryDx=0;entryDy=0;exitDx=0;exitDy=0;" target="n_shift">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1020" y="355" />
+              <mxPoint x="935" y="355" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_15" edge="1" parent="1" source="n_shift" style="endArrow=open;html=1;" target="n_badd">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_16" edge="1" parent="1" source="n_biasrom" style="endArrow=open;html=1;" target="n_badd">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="500" y="435" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_17" edge="1" parent="1" source="n_badd" style="endArrow=open;html=1;" target="n_relu">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_18" edge="1" parent="1" source="n_relu" style="endArrow=open;html=1;exitX=0.5;exitY=1;entryX=1;entryY=0.5;exitDx=0;exitDy=0;" target="n_sat">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1160" y="505" />
+              <mxPoint x="1080" y="505" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_19" edge="1" parent="1" source="n_sat" style="endArrow=open;html=1;" target="n_out">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

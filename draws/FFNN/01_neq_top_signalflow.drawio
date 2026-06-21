@@ -1,0 +1,52 @@
+<mxfile host="app.diagrams.net" agent="Claude">
+  <diagram name="Top Level Signal Flow" id="neq-top-sf">
+    <mxGraphModel dx="1703" dy="940" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1000" pageHeight="500" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="n_title" parent="1" style="text;html=1;fontSize=16;fontStyle=1;align=left;" value="neural_eq_top signal flow (fully pipelined, no central FSM)" vertex="1">
+          <mxGeometry height="30" width="700" x="750" y="40" as="geometry" />
+        </mxCell>
+        <mxCell id="n_inlbl" parent="1" style="text;html=1;fontSize=12;fontStyle=1;align=center;" value="in_I, in_Q&#xa;valid_in" vertex="1">
+          <mxGeometry height="35" width="80" x="300" y="150" as="geometry" />
+        </mxCell>
+        <mxCell id="n_win" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" value="z-1 x 5 (each I,Q)&#xa;input_window_ctrl&#xa;sliding window + flush" vertex="1">
+          <mxGeometry height="70" width="160" x="470" y="132.5" as="geometry" />
+        </mxCell>
+        <mxCell id="n_l1" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" value="layer1_compute&#xa;32 neurons&#xa;3 MACs/neuron, ReLU&#xa;7-tick pipeline" vertex="1">
+          <mxGeometry height="70" width="160" x="830" y="130" as="geometry" />
+        </mxCell>
+        <mxCell id="n_l2" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" value="layer2_compute&#xa;32 neurons&#xa;6 MACs/neuron, ReLU&#xa;9-tick pipeline" vertex="1">
+          <mxGeometry height="70" width="160" x="1150" y="130" as="geometry" />
+        </mxCell>
+        <mxCell id="n_l3" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" value="layer3_compute&#xa;2 neurons&#xa;6 MACs/neuron, linear&#xa;9-tick pipeline" vertex="1">
+          <mxGeometry height="70" width="160" x="1520" y="132.5" as="geometry" />
+        </mxCell>
+        <mxCell id="n_outlbl" parent="1" style="text;html=1;fontSize=12;fontStyle=1;align=center;" value="out_I, out_Q&#xa;valid_out" vertex="1">
+          <mxGeometry height="35" width="160" x="1520" y="290" as="geometry" />
+        </mxCell>
+        <mxCell id="n_busynote" parent="1" style="text;html=1;fontSize=11;align=center;fontColor=#666666;" value="each layer has its own local busy/tick counter; valid_out of one stage is valid_in of the next (simple ready/valid handshake, not a shared FSM)" vertex="1">
+          <mxGeometry height="20" width="820" x="530" y="250" as="geometry" />
+        </mxCell>
+        <mxCell id="n_latnote" parent="1" style="text;html=1;fontSize=11;align=center;fontColor=#666666;" value="latency: window (1 cyc/sample) -&gt; L1 (7 cyc) -&gt; L2 (9 cyc) -&gt; L3 (9 cyc) per sample, fully pipelined across samples" vertex="1">
+          <mxGeometry height="20" width="820" x="530" y="280" as="geometry" />
+        </mxCell>
+        <mxCell id="e_1" edge="1" parent="1" source="n_inlbl" style="endArrow=open;html=1;" target="n_win">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_2" edge="1" parent="1" source="n_win" style="endArrow=open;html=1;fontSize=9;" target="n_l1" value="win_I[0:4], win_Q[0:4], v_win">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_3" edge="1" parent="1" source="n_l1" style="endArrow=open;html=1;fontSize=9;" target="n_l2" value="l1_out[0:31], v_l1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_4" edge="1" parent="1" source="n_l2" style="endArrow=open;html=1;fontSize=9;" target="n_l3" value="l2_out[0:31], v_l2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_5" edge="1" parent="1" source="n_l3" style="endArrow=open;html=1;" target="n_outlbl">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
