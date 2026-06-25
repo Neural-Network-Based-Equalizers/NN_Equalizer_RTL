@@ -14,6 +14,7 @@
 //                 tick=5 : final accumulate + ReLU + output register + fire
 // =============================================================================
 `timescale 1ns / 1ps
+import rom_data_pkg::*;
 
 module layer1_compute (
     input  logic clk, rst_n,
@@ -75,30 +76,35 @@ module layer1_compute (
         for (i = 0; i < 32; i++) begin : L1_MAC
 
             // -----------------------------------------------------------------
-            // Weight address: presented at tick T → dout valid at tick T+1.
-            // Clamped to 0 outside the active fetch window to avoid OOB reads.
+            // Weight address: local to this neuron's mini-ROM (0..3).
+            // Each mini-ROM holds only neuron i's 4 weight words, so the
+            // i*4 global offset is gone — addr is simply (tick - 1).
             // -----------------------------------------------------------------
-            logic [6:0] w_addr;
+            logic [1:0] w_addr;
             always_comb begin
                 if (l1_busy && l1_tick >= 1 && l1_tick <= 4)
-                    w_addr = 7'((i*4) + (l1_tick - 1));
+                    w_addr = 2'(l1_tick - 1);
                 else
-                    w_addr = 7'd0;
+                    w_addr = 2'd0;
             end
 
-            // Weight ROM macro — 1-cycle synchronous read (black box to DC)
+            // Per-neuron weight mini-ROM — 4 entries, explicit case MUX, no BRAM
             logic [47:0] w_bus_sync;
-            L1_W_ROM_MACRO u_l1_w_rom (
+            MINI_W_ROM_4x48 #(
+                .ROM_DATA (L1_W_FLAT[192*(31-i) +: 192])
+            ) u_l1_w_rom (
                 .clk  (clk),
                 .addr (w_addr),
                 .dout (w_bus_sync)
             );
 
-            // Bias ROM macro — address hardwired to neuron index i
+            // Per-neuron bias mini-ROM — 1 entry, neuron i's bias baked as parameter
             logic signed [15:0] bias_val;
-            L1_b_ROM_MACRO u_l1_b_rom (
+            MINI_b_ROM_1x16 #(
+                .ROM_DATA (L1_b_DATA[16*(31-i) +: 16])
+            ) u_l1_b_rom (
                 .clk  (clk),
-                .addr (5'(i)),
+                .addr (1'b0),
                 .dout (bias_val)
             );
 

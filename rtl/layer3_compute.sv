@@ -15,6 +15,7 @@
 //               Layer 3 uses linear activation (no ReLU).
 // =============================================================================
 `timescale 1ns / 1ps
+import rom_data_pkg::*;
 
 module layer3_compute (
     input  logic clk, rst_n,
@@ -85,34 +86,43 @@ module layer3_compute (
         for (i = 0; i < 2; i++) begin : L3_MAC
 
             // -----------------------------------------------------------------
-            // Weight address: clamped to 0 outside tick=1..6 to avoid OOB.
+            // Weight address: local to this neuron's mini-ROM (0..5).
+            // Each mini-ROM holds only neuron i's 6 weight words, so the
+            // i*6 global offset is gone — addr is simply (tick - 1).
             // -----------------------------------------------------------------
-            logic [3:0] w_addr;
+            logic [2:0] w_addr;
             always_comb begin
                 if (l3_busy && l3_tick >= 1 && l3_tick <= 6)
-                    w_addr = 4'((i*6) + (l3_tick - 1));
+                    w_addr = 3'(l3_tick - 1);
                 else
-                    w_addr = 4'd0;
+                    w_addr = 3'd0;
             end
 
-            // Weight ROM macros — 1-cycle synchronous read (black box to DC)
+            // Per-neuron weight mini-ROMs — 6 entries each, explicit case MUX
             logic [47:0] w_bus_a, w_bus_b;
-            L3A_W_ROM_MACRO u_l3a_w_rom (
+            MINI_W_ROM_6x48 #(
+                .ROM_DATA (L3A_W_FLAT[288*(1-i) +: 288])
+            ) u_l3a_w_rom (
                 .clk  (clk),
                 .addr (w_addr),
                 .dout (w_bus_a)
             );
-            L3B_W_ROM_MACRO u_l3b_w_rom (
+            MINI_W_ROM_6x48 #(
+                .ROM_DATA (L3B_W_FLAT[288*(1-i) +: 288])
+            ) u_l3b_w_rom (
                 .clk  (clk),
                 .addr (w_addr),
                 .dout (w_bus_b)
             );
 
-            // Bias ROM macro — address hardwired to neuron index i
+            // Per-neuron bias mini-ROM — 1 entry, neuron i's bias baked as parameter
+            // L3_b_DATA is 32-bit (2 × 16-bit); neuron 0 at MSB [31:16]
             logic signed [15:0] bias_val;
-            L3_b_ROM_MACRO u_l3_b_rom (
+            MINI_b_ROM_1x16 #(
+                .ROM_DATA (L3_b_DATA[16*(1-i) +: 16])
+            ) u_l3_b_rom (
                 .clk  (clk),
-                .addr (1'(i)),
+                .addr (1'b0),
                 .dout (bias_val)
             );
 

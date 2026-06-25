@@ -14,6 +14,7 @@
 //                 tick=7 : final accumulate + ReLU + output register + fire
 // =============================================================================
 `timescale 1ns / 1ps
+import rom_data_pkg::*;
 
 module layer2_compute (
     input  logic clk, rst_n,
@@ -84,35 +85,42 @@ module layer2_compute (
         for (i = 0; i < 32; i++) begin : L2_MAC
 
             // -----------------------------------------------------------------
-            // Weight address: clamped to 0 outside tick=1..6 to avoid OOB.
-            // Presented at tick T → dout valid at tick T+1.
+            // Weight address: local to this neuron's mini-ROM (0..5).
+            // Each mini-ROM holds only neuron i's 6 weight words, so the
+            // i*6 global offset is gone — addr is simply (tick - 1).
             // -----------------------------------------------------------------
-            logic [7:0] w_addr;
+            logic [2:0] w_addr;
             always_comb begin
                 if (l2_busy && l2_tick >= 1 && l2_tick <= 6)
-                    w_addr = 8'((i*6) + (l2_tick - 1));
+                    w_addr = 3'(l2_tick - 1);
                 else
-                    w_addr = 8'd0;
+                    w_addr = 3'd0;
             end
 
-            // Weight ROM macros — 1-cycle synchronous read (black box to DC)
+            // Per-neuron weight mini-ROMs — 6 entries each, explicit case MUX
             logic [47:0] w_bus_a, w_bus_b;
-            L2A_W_ROM_MACRO u_l2a_w_rom (
+            MINI_W_ROM_6x48 #(
+                .ROM_DATA (L2A_W_FLAT[288*(31-i) +: 288])
+            ) u_l2a_w_rom (
                 .clk  (clk),
                 .addr (w_addr),
                 .dout (w_bus_a)
             );
-            L2B_W_ROM_MACRO u_l2b_w_rom (
+            MINI_W_ROM_6x48 #(
+                .ROM_DATA (L2B_W_FLAT[288*(31-i) +: 288])
+            ) u_l2b_w_rom (
                 .clk  (clk),
                 .addr (w_addr),
                 .dout (w_bus_b)
             );
 
-            // Bias ROM macro — address hardwired to neuron index i
+            // Per-neuron bias mini-ROM — 1 entry, neuron i's bias baked as parameter
             logic signed [15:0] bias_val;
-            L2_b_ROM_MACRO u_l2_b_rom (
+            MINI_b_ROM_1x16 #(
+                .ROM_DATA (L2_b_DATA[16*(31-i) +: 16])
+            ) u_l2_b_rom (
                 .clk  (clk),
-                .addr (5'(i)),
+                .addr (1'b0),
                 .dout (bias_val)
             );
 

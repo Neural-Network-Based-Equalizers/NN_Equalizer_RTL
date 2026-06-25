@@ -1,146 +1,112 @@
 // =============================================================================
 // File        : rom_macros.sv
-// Project     : Neural Network Equalizer — ASIC PnR Hardened
+// Project     : Neural Network Equalizer — ASIC Synthesized Logic ROM
 // Author      : Hazem Yasser Mahmoud Mohamed
-// Description : Black-box ROM wrapper modules for all weight and bias memories.
+// Description : Synthesizable Mini-ROM primitives for all weight and bias
+//               memories in the neural network compute pipeline.
 //
-//               The logic inside "synthesis translate_off / translate_on" is
-//               purely for functional simulation. Synthesis tools (DC, Genus)
-//               will treat each module as an unresolved Black Box, allowing
-//               the ASIC backend team to substitute foundry SRAM/ROM macros
-//               during physical implementation.
+//               Architecture: Per-neuron mini-ROMs.
+//               Each neuron in the generate loop receives its own dedicated
+//               mini-ROM instance whose ROM_DATA parameter is baked at
+//               elaboration time from rom_data_pkg.sv. This produces the
+//               smallest possible MUX tree and guarantees no block-RAM
+//               inference in any synthesis tool (Synopsys DC, Cadence Genus,
+//               AMD/Xilinx Vivado).
 //
-//               Each module presents a 1-cycle synchronous read port:
-//                   addr presented at clock T  →  dout valid at clock T+1.
+//               CRITICAL SYNTHESIS PROPERTY:
+//               Every module uses an explicit case(addr) inside always_ff.
+//               The synthesis tool sees a decoded MUX select per address arm,
+//               never a dynamically-indexed array access. This prevents all
+//               BRAM / SRAM macro inference for these small ROMs.
 //
-//               ROM inventory:
-//                 L1_W_ROM_MACRO   : 128 × 48-bit  (Layer 1 weights)
-//                 L1_b_ROM_MACRO   :  32 × 16-bit  (Layer 1 biases)
-//                 L2A_W_ROM_MACRO  : 192 × 48-bit  (Layer 2 bank-A weights)
-//                 L2B_W_ROM_MACRO  : 192 × 48-bit  (Layer 2 bank-B weights)
-//                 L2_b_ROM_MACRO   :  32 × 16-bit  (Layer 2 biases)
-//                 L3A_W_ROM_MACRO  :  12 × 48-bit  (Layer 3 bank-A weights)
-//                 L3B_W_ROM_MACRO  :  12 × 48-bit  (Layer 3 bank-B weights)
-//                 L3_b_ROM_MACRO   :   2 × 16-bit  (Layer 3 biases)
+//               Primitives defined here:
+//                 MINI_W_ROM_4x48 : 4-entry × 48-bit  (Layer 1 weights)
+//                 MINI_W_ROM_6x48 : 6-entry × 48-bit  (Layers 2 & 3 weights)
+//                 MINI_b_ROM_1x16 : 1-entry × 16-bit  (all layer biases)
+//
+//               Interface (all modules):
+//                 1-cycle synchronous read:
+//                   addr presented at clock T → dout valid at clock T+1
 // =============================================================================
 `timescale 1ns / 1ps
 
 // -----------------------------------------------------------------------------
-// Layer 1 — Weight ROM  (128 entries × 48-bit)
+// MINI_W_ROM_4x48
+// 4-entry × 48-bit weight ROM — used by Layer 1 (4 MAC cycles per neuron).
+//
+// ROM_DATA packing (MSB = word 0 = first word fetched):
+//   ROM_DATA[191:144] = word 0   (tick=1 fetch → tick=2 accumulate)
+//   ROM_DATA[143:96]  = word 1
+//   ROM_DATA[95:48]   = word 2
+//   ROM_DATA[47:0]    = word 3
 // -----------------------------------------------------------------------------
-module L1_W_ROM_MACRO (
+module MINI_W_ROM_4x48 #(
+    parameter logic [191:0] ROM_DATA = '0
+)(
     input  logic        clk,
-    input  logic [6:0]  addr,   // 0 .. 127
+    input  logic [1:0]  addr,   // 0 .. 3
     output logic [47:0] dout
 );
-// synthesis translate_off
-    logic [47:0] mem_array [0:127];
-    initial $readmemh("hex_files/L1_W.hex", mem_array);
-    always_ff @(posedge clk) dout <= mem_array[addr];
-// synthesis translate_on
+    always_ff @(posedge clk) begin
+        case (addr)
+            2'd0: dout <= ROM_DATA[191:144];
+            2'd1: dout <= ROM_DATA[143:96];
+            2'd2: dout <= ROM_DATA[95:48];
+            2'd3: dout <= ROM_DATA[47:0];
+            default: dout <= 48'h0;
+        endcase
+    end
 endmodule
 
 // -----------------------------------------------------------------------------
-// Layer 1 — Bias ROM  (32 entries × 16-bit signed)
+// MINI_W_ROM_6x48
+// 6-entry × 48-bit weight ROM — used by Layers 2 & 3 (6 MAC cycles per neuron).
+//
+// ROM_DATA packing (MSB = word 0 = first word fetched):
+//   ROM_DATA[287:240] = word 0
+//   ROM_DATA[239:192] = word 1
+//   ROM_DATA[191:144] = word 2
+//   ROM_DATA[143:96]  = word 3
+//   ROM_DATA[95:48]   = word 4
+//   ROM_DATA[47:0]    = word 5
 // -----------------------------------------------------------------------------
-module L1_b_ROM_MACRO (
+module MINI_W_ROM_6x48 #(
+    parameter logic [287:0] ROM_DATA = '0
+)(
     input  logic        clk,
-    input  logic [4:0]  addr,   // 0 .. 31
+    input  logic [2:0]  addr,   // 0 .. 5
+    output logic [47:0] dout
+);
+    always_ff @(posedge clk) begin
+        case (addr)
+            3'd0: dout <= ROM_DATA[287:240];
+            3'd1: dout <= ROM_DATA[239:192];
+            3'd2: dout <= ROM_DATA[191:144];
+            3'd3: dout <= ROM_DATA[143:96];
+            3'd4: dout <= ROM_DATA[95:48];
+            3'd5: dout <= ROM_DATA[47:0];
+            default: dout <= 48'h0;
+        endcase
+    end
+endmodule
+
+// -----------------------------------------------------------------------------
+// MINI_b_ROM_1x16
+// 1-entry × 16-bit bias ROM — one instance per neuron, addr always 0.
+// The single entry collapses to a constant register in synthesis.
+// Kept as a proper module for structural uniformity with the weight ROMs.
+// -----------------------------------------------------------------------------
+module MINI_b_ROM_1x16 #(
+    parameter logic [15:0] ROM_DATA = '0
+)(
+    input  logic            clk,
+    input  logic [0:0]      addr,   // always 0
     output logic signed [15:0] dout
 );
-// synthesis translate_off
-    logic signed [15:0] mem_array [0:31];
-    initial $readmemh("hex_files/L1_b.hex", mem_array);
-    always_ff @(posedge clk) dout <= mem_array[addr];
-// synthesis translate_on
-endmodule
-
-// -----------------------------------------------------------------------------
-// Layer 2 — Weight ROM Bank A  (192 entries × 48-bit)
-// -----------------------------------------------------------------------------
-module L2A_W_ROM_MACRO (
-    input  logic        clk,
-    input  logic [7:0]  addr,   // 0 .. 191
-    output logic [47:0] dout
-);
-// synthesis translate_off
-    logic [47:0] mem_array [0:191];
-    initial $readmemh("hex_files/L2A_W.hex", mem_array);
-    always_ff @(posedge clk) dout <= mem_array[addr];
-// synthesis translate_on
-endmodule
-
-// -----------------------------------------------------------------------------
-// Layer 2 — Weight ROM Bank B  (192 entries × 48-bit)
-// -----------------------------------------------------------------------------
-module L2B_W_ROM_MACRO (
-    input  logic        clk,
-    input  logic [7:0]  addr,   // 0 .. 191
-    output logic [47:0] dout
-);
-// synthesis translate_off
-    logic [47:0] mem_array [0:191];
-    initial $readmemh("hex_files/L2B_W.hex", mem_array);
-    always_ff @(posedge clk) dout <= mem_array[addr];
-// synthesis translate_on
-endmodule
-
-// -----------------------------------------------------------------------------
-// Layer 2 — Bias ROM  (32 entries × 16-bit signed)
-// -----------------------------------------------------------------------------
-module L2_b_ROM_MACRO (
-    input  logic        clk,
-    input  logic [4:0]  addr,   // 0 .. 31
-    output logic signed [15:0] dout
-);
-// synthesis translate_off
-    logic signed [15:0] mem_array [0:31];
-    initial $readmemh("hex_files/L2_b.hex", mem_array);
-    always_ff @(posedge clk) dout <= mem_array[addr];
-// synthesis translate_on
-endmodule
-
-// -----------------------------------------------------------------------------
-// Layer 3 — Weight ROM Bank A  (12 entries × 48-bit)
-// -----------------------------------------------------------------------------
-module L3A_W_ROM_MACRO (
-    input  logic        clk,
-    input  logic [3:0]  addr,   // 0 .. 11
-    output logic [47:0] dout
-);
-// synthesis translate_off
-    logic [47:0] mem_array [0:11];
-    initial $readmemh("hex_files/L3A_W.hex", mem_array);
-    always_ff @(posedge clk) dout <= mem_array[addr];
-// synthesis translate_on
-endmodule
-
-// -----------------------------------------------------------------------------
-// Layer 3 — Weight ROM Bank B  (12 entries × 48-bit)
-// -----------------------------------------------------------------------------
-module L3B_W_ROM_MACRO (
-    input  logic        clk,
-    input  logic [3:0]  addr,   // 0 .. 11
-    output logic [47:0] dout
-);
-// synthesis translate_off
-    logic [47:0] mem_array [0:11];
-    initial $readmemh("hex_files/L3B_W.hex", mem_array);
-    always_ff @(posedge clk) dout <= mem_array[addr];
-// synthesis translate_on
-endmodule
-
-// -----------------------------------------------------------------------------
-// Layer 3 — Bias ROM  (2 entries × 16-bit signed)
-// -----------------------------------------------------------------------------
-module L3_b_ROM_MACRO (
-    input  logic        clk,
-    input  logic [0:0]  addr,   // 0 .. 1
-    output logic signed [15:0] dout
-);
-// synthesis translate_off
-    logic signed [15:0] mem_array [0:1];
-    initial $readmemh("hex_files/L3_b.hex", mem_array);
-    always_ff @(posedge clk) dout <= mem_array[addr];
-// synthesis translate_on
+    always_ff @(posedge clk) begin
+        case (addr)
+            1'd0:    dout <= $signed(ROM_DATA);
+            default: dout <= 16'sh0;
+        endcase
+    end
 endmodule
