@@ -24,7 +24,7 @@ UNIT_TB_L3     = tb/tb_layer3_compute.sv
 # rom_data_pkg.sv is auto-generated — list it explicitly so it compiles first
 ROM_PKG = rtl/rom_data_pkg.sv
 
-all: prep genrom compile sim verify wave
+all: prep genrom compile sim verify #wave
 
 # ---------------------------------------------------------------------------
 # Step 1: Convert raw .txt weight files → .hex files
