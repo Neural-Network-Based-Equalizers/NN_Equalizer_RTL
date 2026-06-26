@@ -43,7 +43,7 @@ module tb_neural_eq_top();
             @(posedge clk);
             
             valid_in = 0; 
-            repeat(7) @(posedge clk); // 1+7 = 8-cycle period (matches 7-tick bottleneck)
+            repeat(9) @(posedge clk); // 1+9 = 10-cycle period (matches 9-tick bottleneck)
         end
         
         // Wait for pipeline to drain + auto-flush timeout
