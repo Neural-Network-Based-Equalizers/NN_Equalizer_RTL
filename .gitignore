@@ -51,3 +51,14 @@ golden_reference/cpp/bilstm_cnn_equalizer_sim.pdb
 golden_reference/cpp/vc140.pdb
 build/dump.vcd
 .vscode/tasks.json
+
+ASIC/pnr/*/output/
+ASIC/pnr/*/log/
+ASIC/pnr/*/report/
+ASIC/pnr/*/run/
+ASIC/syn/output/
+ASIC/syn/log/
+ASIC/syn/report/
+ASIC/syn/run/
+docs/~$*
+docs/~*.tmp
